@@ -61,7 +61,15 @@ jobs:
         run: flutter pub get
 
       - name: Analyze Dart source
-        run: flutter analyze --no-fatal-infos
+        shell: bash
+        run: |
+          set +e
+          flutter analyze --no-fatal-infos 2>&1 | tee analyze.txt
+          code=${PIPESTATUS[0]}
+          echo ""
+          echo "===== ERRORS AND WARNINGS ONLY ====="
+          grep -E "^\s*(error|warning) •" analyze.txt || echo "(none)"
+          exit $code
 
       - name: Resolve API URL
         run: echo "API_URL=${API_URL:-https://cstatwt-aljtaztair.onrender.com}" >> "$GITHUB_ENV"
