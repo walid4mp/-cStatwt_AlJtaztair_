@@ -44,6 +44,9 @@ model User {
   whatsapp        String?
   role            String               @default("USER")
   isVerified      Boolean              @default(false)
+  coverUrl        String?
+  coverType       String?
+  coverPosY       Float                @default(0.5)
   createdAt       DateTime             @default(now())
   posts           Post[]
   reports         Report[]
@@ -245,6 +248,9 @@ model SawtAljazairProfile {
   banned      Boolean  @default(false)
   bannedReason String?
   lastSeenAt  DateTime?
+  showPhone   Boolean  @default(true)
+  showWilaya  Boolean  @default(true)
+  showBioInSearch Boolean @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   @@map("SawtAljazairProfile")
@@ -319,5 +325,33 @@ model PasswordReset {
   attempts  Int      @default(0)
   expiresAt DateTime
   createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+// ---- v2.1 profile cover permissions (additive) ----
+
+model MediaPermission {
+  id          String    @id @default(cuid())
+  userId      String    @unique
+  allowGif    Boolean   @default(false)
+  allowVideo  Boolean   @default(false)
+  expiresAt   DateTime?
+  grantedById String?
+  note        String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model CoverRequest {
+  id          String    @id @default(cuid())
+  userId      String
+  kind        String
+  reason      String?
+  status      String    @default("PENDING")
+  note        String?
+  decidedById String?
+  decidedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  @@index([status, createdAt])
   @@index([userId])
 }

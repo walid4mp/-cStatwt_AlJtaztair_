@@ -12,6 +12,8 @@ const T = {
     new_verification: (v) => ["طلب توثيق جديد", `${v.name} يطلب توثيق حسابه`],
     welcome: (v) => ["مرحبًا بك في صوت الجزائر 🇩🇿", `أهلاً ${v.name}! ابدأ بالإبلاغ والمشاركة وحماية مجتمعك.`],
     banned: () => ["تم تقييد حسابك", "تم تقييد حسابك من قبل الإدارة."],
+    cover_request: (v) => ["طلب غلاف متحرك", `${v.name} يطلب إذن إضافة غلاف متحرك`],
+    cover_decision: (v) => ["طلب الغلاف المتحرك", v.approved ? "تمت الموافقة على طلبك: يمكنك الآن إضافة غلاف متحرك ✅" : "تم رفض طلب الغلاف المتحرك" + (v.note ? `: ${v.note}` : "")],
     lf_match: (v) => ["احتمال تطابق في المفقودات", `قد يكون «${v.title}» مطابقًا لإعلانك`],
     status: { PENDING: "قيد الانتظار", REVIEWED: "قيد المراجعة", VERIFIED: "تم التحقق", RESOLVED: "تمت المعالجة", REJECTED: "مرفوض" }
   },
@@ -27,6 +29,8 @@ const T = {
     new_verification: (v) => ["Nouvelle demande de vérification", `${v.name} demande la vérification de son compte`],
     welcome: (v) => ["Bienvenue sur Sawt Aljazair 🇩🇿", `Bonjour ${v.name} ! Signalez, partagez et protégez votre communauté.`],
     banned: () => ["Compte restreint", "Votre compte a été restreint par l’administration."],
+    cover_request: (v) => ["Demande de couverture animée", `${v.name} demande l’autorisation d’une couverture animée`],
+    cover_decision: (v) => ["Couverture animée", v.approved ? "Demande approuvée : vous pouvez ajouter une couverture animée ✅" : "Votre demande de couverture animée a été refusée" + (v.note ? ` : ${v.note}` : "")],
     lf_match: (v) => ["Correspondance possible", `« ${v.title} » pourrait correspondre à votre annonce`],
     status: { PENDING: "En attente", REVIEWED: "En cours d’examen", VERIFIED: "Vérifié", RESOLVED: "Traité", REJECTED: "Rejeté" }
   },
@@ -42,6 +46,8 @@ const T = {
     new_verification: (v) => ["New verification request", `${v.name} requested account verification`],
     welcome: (v) => ["Welcome to Sawt Aljazair 🇩🇿", `Hi ${v.name}! Report, share and protect your community.`],
     banned: () => ["Account restricted", "Your account has been restricted by the administration."],
+    cover_request: (v) => ["Animated cover request", `${v.name} requested permission for an animated cover`],
+    cover_decision: (v) => ["Animated cover", v.approved ? "Your request was approved: you can now add an animated cover ✅" : "Your animated cover request was declined" + (v.note ? `: ${v.note}` : "")],
     lf_match: (v) => ["Possible match found", `“${v.title}” may match your listing`],
     status: { PENDING: "Pending", REVIEWED: "Under review", VERIFIED: "Verified", RESOLVED: "Resolved", REJECTED: "Rejected" }
   }

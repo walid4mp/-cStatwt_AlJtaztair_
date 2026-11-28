@@ -1,6 +1,6 @@
 {
   "name": "sawt-aljazair-api",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "scripts": {
     "start": "node prisma/bootstrap.js && node src/server.js",

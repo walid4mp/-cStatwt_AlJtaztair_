@@ -9,6 +9,7 @@ const { storeUpload } = require("../lib/storage");
 const { toUser } = require("../lib/users");
 const { asyncHandler, httpError, str, optStr, bool } = require("../lib/util");
 const { shapePosts, POST_INCLUDE } = require("./posts");
+const { coverPermission, coverKindOf, LIMITS } = require("../lib/cover");
 
 const router = express.Router();
 
@@ -16,7 +17,7 @@ async function me(userId) {
   const u = await prisma.user.findUnique({ where: { id: userId } });
   if (!u) throw httpError(404, "NOT_FOUND", "User not found");
   const p = await prisma.sawtAljazairProfile.findUnique({ where: { userId } }).catch(() => null);
-  return { ...(await toUser(u)), email: u.email, language: (p && p.language) || null };
+  return { ...(await toUser(u, false, { self: true })), email: u.email, language: (p && p.language) || null };
 }
 
 router.get("/me", auth, asyncHandler(async (req, res) => {
@@ -29,7 +30,7 @@ router.get("/me", auth, asyncHandler(async (req, res) => {
   res.json({ user, unreadNotifications, settings: pub });
 }));
 
-router.patch("/me/profile", auth, upload.single("avatar"), asyncHandler(async (req, res) => {
+router.patch("/me/profile", auth, upload.fields([{ name: "avatar", maxCount: 1 }, { name: "cover", maxCount: 1 }]), asyncHandler(async (req, res) => {
   const b = req.body || {};
   const userData = {};
   const profileData = {};
@@ -48,9 +49,29 @@ router.patch("/me/profile", auth, upload.single("avatar"), asyncHandler(async (r
   if (b.wilaya !== undefined) profileData.wilaya = optStr(b.wilaya, 60);
   if (b.language !== undefined && cfg.languages.includes(b.language)) profileData.language = b.language;
   if (bool(b.removeAvatar)) userData.avatarUrl = null;
-  if (req.file) {
-    const stored = await storeUpload(req.file, { kinds: ["image"], ownerId: req.user.id });
+  for (const [key, field] of [["showPhone", "showPhone"], ["showWilaya", "showWilaya"], ["showBioInSearch", "showBioInSearch"]]) {
+    if (b[key] !== undefined) profileData[field] = bool(b[key]);
+  }
+  const avatarFile = req.files && req.files.avatar && req.files.avatar[0];
+  const coverFile = req.files && req.files.cover && req.files.cover[0];
+  if (avatarFile) {
+    const stored = await storeUpload(avatarFile, { kinds: ["image"], ownerId: req.user.id, maxBytes: LIMITS.avatar });
     userData.avatarUrl = stored.url;
+  }
+  if (b.coverPosY !== undefined) {
+    const y = Number(b.coverPosY);
+    if (Number.isFinite(y)) userData.coverPosY = Math.min(1, Math.max(0, y));
+  }
+  if (bool(b.removeCover)) { userData.coverUrl = null; userData.coverType = null; }
+  if (coverFile) {
+    const kind = coverKindOf(coverFile);
+    const perm = await coverPermission(req.user);
+    if (kind === "GIF" && !perm.allowGif) throw httpError(403, "COVER_NOT_ALLOWED", "GIF covers require administrator approval");
+    if (kind === "VIDEO" && !perm.allowVideo) throw httpError(403, "COVER_NOT_ALLOWED", "Video covers require administrator approval");
+    const stored = await storeUpload(coverFile, { kinds: kind === "VIDEO" ? ["video"] : ["image"], ownerId: req.user.id, maxBytes: kind === "VIDEO" ? LIMITS.coverVideo : LIMITS.coverImage });
+    userData.coverUrl = stored.url;
+    userData.coverType = kind;
+    if (b.coverPosY === undefined) userData.coverPosY = 0.5;
   }
   await prisma.$transaction(async (tx) => {
     if (Object.keys(userData).length) await tx.user.update({ where: { id: req.user.id }, data: userData });

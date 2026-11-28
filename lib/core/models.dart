@@ -25,6 +25,12 @@ class AppUser {
   final String? bannedReason;
   final DateTime? createdAt;
   final DateTime? lastSeenAt;
+  final String? coverUrl;
+  final String? coverType;
+  final double coverPosY;
+  final bool showPhone;
+  final bool showWilaya;
+  final bool showBioInSearch;
 
   const AppUser({
     required this.id,
@@ -43,6 +49,12 @@ class AppUser {
     this.bannedReason,
     this.createdAt,
     this.lastSeenAt,
+    this.coverUrl,
+    this.coverType,
+    this.coverPosY = 0.5,
+    this.showPhone = true,
+    this.showWilaya = true,
+    this.showBioInSearch = true,
   });
 
   bool get isStaff => role == 'ADMIN' || role == 'MODERATOR';
@@ -65,6 +77,12 @@ class AppUser {
         bannedReason: _s(j['bannedReason']),
         createdAt: _dt(j['createdAt']),
         lastSeenAt: _dt(j['lastSeenAt']),
+        coverUrl: _s(j['coverUrl']),
+        coverType: _s(j['coverType']),
+        coverPosY: (j['coverPosY'] is num) ? (j['coverPosY'] as num).toDouble() : 0.5,
+        showPhone: !(j['privacy'] is Map && j['privacy']['showPhone'] == false),
+        showWilaya: !(j['privacy'] is Map && j['privacy']['showWilaya'] == false),
+        showBioInSearch: !(j['privacy'] is Map && j['privacy']['showBioInSearch'] == false),
       );
 
   static AppUser? maybe(dynamic v) => v is Map ? AppUser.fromJson(Map<String, dynamic>.from(v)) : null;

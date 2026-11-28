@@ -1,7 +1,7 @@
 name: sawt_aljazair
 description: صوت الجزائر - منصة مدنية للإبلاغ والمشاركة المجتمعية.
 publish_to: "none"
-version: 2.0.0+27
+version: 2.1.0+28
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

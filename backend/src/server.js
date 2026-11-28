@@ -77,6 +77,7 @@ app.use(require("./routes/lostfound"));
 app.use(require("./routes/verification"));
 app.use(require("./routes/chat"));
 app.use(require("./routes/notifications"));
+app.use(require("./routes/cover"));
 app.use(require("./routes/admin"));
 
 app.use((_req, res) => res.status(404).json({ code: "NOT_FOUND", error: "Route not found" }));

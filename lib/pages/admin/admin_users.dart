@@ -9,6 +9,7 @@ import '../../core/wilayas.dart';
 import '../../widgets/common.dart';
 import '../chat.dart';
 import '../profile.dart';
+import 'admin_cover.dart';
 
 class AdminUsersTab extends StatefulWidget {
   const AdminUsersTab({super.key});
@@ -232,6 +233,7 @@ class _AdminUserPageState extends State<AdminUserPage> {
                     if (!self) FilledButton.tonalIcon(onPressed: () => openChatWith(context, u), icon: const Icon(Icons.chat_bubble_rounded), label: Text(context.tr('message'))),
                     FilledButton.tonalIcon(onPressed: () => _patch({'isVerified': !u.verified}), icon: Icon(u.verified ? Icons.verified_outlined : Icons.verified_rounded), label: Text(context.tr(u.verified ? 'remove_verification' : 'verify_user'))),
                     if (!self) FilledButton.tonalIcon(onPressed: _ban, icon: Icon(u.banned ? Icons.lock_open_rounded : Icons.block_rounded), label: Text(context.tr(u.banned ? 'unban_user' : 'ban_user'))),
+                    if (isAdmin) FilledButton.tonalIcon(onPressed: () => grantMediaPermission(context, u.id), icon: const Icon(Icons.movie_filter_rounded), label: Text(context.tr('grant_cover_permission'))),
                     if (isAdmin && !self) FilledButton.tonalIcon(onPressed: _role, icon: const Icon(Icons.admin_panel_settings_rounded), label: Text(context.tr('change_role'))),
                     if (isAdmin && !self) FilledButton.tonalIcon(onPressed: _reset, icon: const Icon(Icons.lock_reset_rounded), label: Text(context.tr('reset_password'))),
                     if (isAdmin && !self) FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: kRed), onPressed: _delete, icon: const Icon(Icons.delete_forever_rounded), label: Text(context.tr('delete'))),

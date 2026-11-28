@@ -8,7 +8,7 @@ const kInk = Color(0xFF10251A);
 class AppConfig {
   static const String _api = String.fromEnvironment('API_URL');
   static const String productionBase = 'https://cstatwt-aljtaztair.onrender.com';
-  static const String appVersion = '2.0.0';
+  static const String appVersion = '2.1.0';
   static const String tileStreet = String.fromEnvironment(
     'MAP_TILE_URL',
     defaultValue: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',

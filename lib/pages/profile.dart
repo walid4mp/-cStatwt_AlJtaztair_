@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
@@ -12,6 +13,8 @@ import '../core/wilayas.dart';
 import '../widgets/common.dart';
 import '../widgets/header.dart';
 import '../widgets/media_picker.dart';
+import '../widgets/profile_cover.dart';
+import 'package:image_picker/image_picker.dart';
 import 'admin/admin_home.dart';
 import 'admin/admin_users.dart';
 import 'auth.dart';
@@ -106,6 +109,8 @@ class _ProfilePageState extends State<ProfilePage> {
                 : RefreshIndicator(
                     onRefresh: _load,
                     child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 100), children: [
+                      ClipRRect(borderRadius: BorderRadius.circular(18), child: ProfileCover(url: user.coverUrl, type: user.coverType, posY: user.coverPosY)),
+                      const SizedBox(height: 8),
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(18),
@@ -228,6 +233,69 @@ class _EditProfilePageState extends State<EditProfilePage> {
   PickedMedia? _avatar;
   bool _removeAvatar = false;
   bool _busy = false;
+  PickedMedia? _cover;
+  bool _coverIsGif = false;
+  bool _removeCover = false;
+  late double _posY = widget.user.coverPosY;
+  late bool _showPhone = widget.user.showPhone;
+  late bool _showWilaya = widget.user.showWilaya;
+  late bool _showBio = widget.user.showBioInSearch;
+  bool _allowGif = false;
+  bool _allowVideo = false;
+  bool _pending = false;
+  String? _permUntil;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPerm();
+  }
+
+  Future<void> _loadPerm() async {
+    try {
+      final d = await api.getMap('/me/cover-permission');
+      if (!mounted) return;
+      setState(() {
+        _allowGif = d['allowGif'] == true;
+        _allowVideo = d['allowVideo'] == true;
+        _pending = d['pending'] == true;
+        _permUntil = d['expiresAt']?.toString();
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _pickCover() async {
+    try {
+      final x = await ImagePicker().pickMedia(); // no re-encoding, so GIFs stay animated
+      if (x == null) return;
+      final lower = x.path.toLowerCase();
+      final isVideo = RegExp(r'\.(mp4|m4v|mov|webm|3gp)$').hasMatch(lower);
+      final isGif = lower.endsWith('.gif');
+      final size = await File(x.path).length();
+      if (!mounted) return;
+      if (isVideo && !_allowVideo) return toast(context, context.tr('err_COVER_NOT_ALLOWED'), error: true);
+      if (isGif && !_allowGif) return toast(context, context.tr('err_COVER_NOT_ALLOWED'), error: true);
+      final limit = isVideo ? 15 * 1024 * 1024 : 8 * 1024 * 1024;
+      if (size > limit) return toast(context, context.tr(isVideo ? 'cover_too_large_video' : 'cover_too_large'), error: true);
+      setState(() { _cover = PickedMedia(x.path, isVideo); _coverIsGif = isGif; _removeCover = false; });
+    } catch (_) {
+      if (mounted) toast(context, context.tr('err_pick_failed'), error: true);
+    }
+  }
+
+  Future<void> _requestPermission() async {
+    final reason = await promptDialog(context, title: context.tr('request_animated_cover'), hint: context.tr('cover_request_hint'), allowEmpty: true);
+    if (reason == null || !mounted) return;
+    try {
+      await api.post('/me/cover-requests', {'kind': 'BOTH', 'reason': reason});
+      if (mounted) {
+        toast(context, context.tr('cover_request_sent'));
+        _loadPerm();
+      }
+    } catch (e) {
+      if (mounted) toast(context, errMsg(e), error: true);
+    }
+  }
 
   @override
   void dispose() {
@@ -257,9 +325,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
             'phone': _phone.text.trim(),
             'whatsapp': _wa.text.trim(),
             'wilaya': _wilaya ?? '',
+            'showPhone': '$_showPhone',
+            'showWilaya': '$_showWilaya',
+            'showBioInSearch': '$_showBio',
+            'coverPosY': _posY.toStringAsFixed(3),
             if (_removeAvatar) 'removeAvatar': 'true',
+            if (_removeCover) 'removeCover': 'true',
           },
-          files: [if (_avatar != null) UploadFile('avatar', _avatar!.path)]);
+          files: [
+            if (_avatar != null) UploadFile('avatar', _avatar!.path),
+            if (_cover != null) UploadFile('cover', _cover!.path),
+          ]);
       final u = AppUser.fromJson(Map<String, dynamic>.from((d as Map)['user'] as Map));
       Session.I.updateUser(u);
       if (!mounted) return;
@@ -278,6 +354,45 @@ class _EditProfilePageState extends State<EditProfilePage> {
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('edit_profile'))),
       body: ListView(padding: const EdgeInsets.all(18), children: [
+        SectionTitle(context.tr('cover')),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: ProfileCover(
+            url: _removeCover ? null : widget.user.coverUrl,
+            type: widget.user.coverType,
+            posY: _posY,
+            localPath: _cover?.path,
+            localIsVideo: _cover?.isVideo ?? false,
+          ),
+        ),
+        Row(children: [
+          Expanded(child: OutlinedButton.icon(onPressed: _pickCover, icon: const Icon(Icons.image_rounded), label: Text(context.tr('change_cover')))),
+          const SizedBox(width: 8),
+          if (_cover != null || (!_removeCover && widget.user.coverUrl != null))
+            TextButton(onPressed: () => setState(() { _cover = null; _removeCover = true; }), child: Text(context.tr('remove_cover'))),
+        ]),
+        if (!_coverIsGif && (_cover == null || !_cover!.isVideo))
+          Row(children: [
+            const Icon(Icons.vertical_align_center_rounded, size: 18),
+            Expanded(child: Slider(value: _posY, onChanged: (v) => setState(() => _posY = v))),
+          ]),
+        if (!(_allowGif && _allowVideo))
+          Card(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(context.tr('cover_animated_locked'), style: const TextStyle(height: 1.4)),
+                const SizedBox(height: 6),
+                _pending
+                    ? Text(context.tr('cover_request_pending'), style: const TextStyle(fontWeight: FontWeight.w800))
+                    : FilledButton.tonal(onPressed: _requestPermission, child: Text(context.tr('request_animated_cover'))),
+              ]),
+            ),
+          )
+        else if (_permUntil != null && _permUntil != 'null')
+          Padding(padding: const EdgeInsets.only(top: 6), child: Text('${context.tr('cover_allowed_until')}: ${_permUntil!.split('T').first}', style: const TextStyle(fontSize: 12))),
+        const SizedBox(height: 14),
         Center(
           child: Stack(children: [
             if (_avatar != null)
@@ -292,7 +407,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         const SizedBox(height: 14),
         TextField(controller: _name, maxLength: 80, decoration: InputDecoration(labelText: context.tr('full_name'), prefixIcon: const Icon(Icons.badge_outlined))),
         const SizedBox(height: 6),
-        TextField(controller: _bio, maxLines: 4, maxLength: 500, decoration: InputDecoration(labelText: context.tr('bio'), alignLabelWithHint: true)),
+        TextField(controller: _bio, maxLines: 4, maxLength: 500, maxLengthEnforcement: MaxLengthEnforcement.enforced, decoration: InputDecoration(labelText: context.tr('bio'), alignLabelWithHint: true)),
         const SizedBox(height: 6),
         InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -309,6 +424,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
         TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: context.tr('phone'), prefixIcon: const Icon(Icons.phone_rounded), helperText: context.tr('contact_public_hint'))),
         const SizedBox(height: 12),
         TextField(controller: _wa, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: context.tr('whatsapp'), prefixIcon: const Icon(Icons.chat_rounded))),
+        SectionTitle(context.tr('privacy')),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: _showPhone, title: Text(context.tr('privacy_show_phone')), onChanged: (v) => setState(() => _showPhone = v)),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: _showWilaya, title: Text(context.tr('privacy_show_wilaya')), onChanged: (v) => setState(() => _showWilaya = v)),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: _showBio, title: Text(context.tr('privacy_bio_search')), onChanged: (v) => setState(() => _showBio = v)),
         const SizedBox(height: 22),
         BusyButton(busy: _busy, onPressed: _save, label: context.tr(_busy ? 'saving' : 'save'), icon: Icons.save_rounded),
       ]),
@@ -415,6 +534,8 @@ class _UserProfilePageState extends State<UserProfilePage> {
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView(padding: const EdgeInsets.all(16), children: [
+                    ClipRRect(borderRadius: BorderRadius.circular(18), child: ProfileCover(url: u.coverUrl, type: u.coverType, posY: u.coverPosY)),
+                    const SizedBox(height: 8),
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(18),

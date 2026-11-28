@@ -24,7 +24,9 @@ router.get("/users/search", auth, asyncHandler(async (req, res) => {
     },
     select: USER_SELECT, take: 30
   });
-  res.json(await toUsers(rows));
+  const shaped = await toUsers(rows);
+  // Honour the "show my bio in search" privacy switch.
+  res.json(shaped.map((u) => (u.privacy && u.privacy.showBioInSearch === false ? { ...u, bio: null } : u)));
 }));
 
 router.get("/users/:id", auth, asyncHandler(async (req, res) => {
@@ -37,7 +39,7 @@ router.get("/users/:id", auth, asyncHandler(async (req, res) => {
     prisma.follow.findUnique({ where: { followerId_followingId: { followerId: req.user.id, followingId: u.id } } })
   ]);
   res.json({
-    user: await toUser(u, isStaff(req.user)),
+    user: await toUser(u, isStaff(req.user), { self: u.id === req.user.id }),
     stats: { posts, followers, following },
     isFollowing: !!rel,
     isMe: u.id === req.user.id

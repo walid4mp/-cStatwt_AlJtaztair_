@@ -10,6 +10,7 @@ import '../../widgets/common.dart';
 import '../posts.dart';
 import '../reports.dart';
 import 'admin_users.dart';
+import 'admin_cover.dart';
 
 class AdminHome extends StatelessWidget {
   const AdminHome({super.key});
@@ -24,6 +25,7 @@ class AdminHome extends StatelessWidget {
       ('adm_verification', Icons.verified_user_rounded, const _VerificationTab()),
       ('adm_flags', Icons.flag_rounded, const _FlagsTab()),
       ('adm_posts', Icons.dynamic_feed_rounded, const _AdminPosts()),
+      if (isAdmin) ('adm_cover', Icons.movie_filter_rounded, const AdminCoverTab()),
       if (isAdmin) ('adm_broadcast', Icons.campaign_rounded, const _BroadcastTab()),
       if (isAdmin) ('adm_settings', Icons.tune_rounded, const _SettingsTab()),
       ('adm_audit', Icons.history_rounded, const _AuditTab()),

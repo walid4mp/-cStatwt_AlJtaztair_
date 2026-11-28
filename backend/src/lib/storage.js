@@ -61,7 +61,7 @@ const MEDIA_TYPE = { image: "IMAGE", video: "VIDEO", file: "FILE" };
  * Returns { url, mediaType, mime, size } where url may be relative ("/media/..") and is
  * resolved by clients against the API base URL.
  */
-async function storeUpload(file, { kinds = ["image", "video"], ownerId = null } = {}) {
+async function storeUpload(file, { kinds = ["image", "video"], ownerId = null, maxBytes = 0 } = {}) {
   if (!file || !Buffer.isBuffer(file.buffer) || !file.buffer.length) {
     throw httpError(400, "INVALID_FILE", "ملف الرفع غير صالح");
   }
@@ -70,6 +70,7 @@ async function storeUpload(file, { kinds = ["image", "video"], ownerId = null } 
     throw httpError(415, "UNSUPPORTED_FILE", "نوع الملف غير مدعوم. استخدم صورة (JPG/PNG/WebP) أو فيديو MP4.");
   }
   const size = file.buffer.length;
+  if (maxBytes && size > maxBytes) throw httpError(413, "FILE_TOO_LARGE", `الحد الأقصى لهذا الملف ${Math.round(maxBytes / 1048576)} ميغابايت`);
   const mode = backend();
   const name = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}${info.ext}`;
   let url;

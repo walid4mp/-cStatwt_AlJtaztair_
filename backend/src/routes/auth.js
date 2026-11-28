@@ -67,7 +67,7 @@ router.post("/auth/register", registerLimiter, asyncHandler(async (req, res) => 
   }
   user = await promoteIfAdmin(user);
   notify(user.id, "welcome", { name: displayName }, { push: false });
-  res.status(201).json({ token: sign(user), user: { ...(await toUser(user)), email: user.email, language } });
+  res.status(201).json({ token: sign(user), user: { ...(await toUser(user, false, { self: true })), email: user.email, language } });
 }));
 
 router.post("/auth/login", loginLimiter, asyncHandler(async (req, res) => {
@@ -82,7 +82,7 @@ router.post("/auth/login", loginLimiter, asyncHandler(async (req, res) => {
   if (p && p.banned) throw httpError(403, "BANNED", p.bannedReason || "Account restricted");
   user = await promoteIfAdmin(user);
   prisma.sawtAljazairProfile.updateMany({ where: { userId: user.id }, data: { lastSeenAt: new Date() } }).catch(() => {});
-  res.json({ token: sign(user), user: { ...(await toUser(user)), email: user.email, language: (p && p.language) || null } });
+  res.json({ token: sign(user), user: { ...(await toUser(user, false, { self: true })), email: user.email, language: (p && p.language) || null } });
 }));
 
 // ---- password reset by emailed 6-digit code ----
