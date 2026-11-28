@@ -43,7 +43,7 @@ jobs:
           # Generate the wrapper jar in an empty directory so the Flutter Gradle
           # plugin check never runs against an incompatible Gradle.
           tmp="$(mktemp -d)"
-          (cd "$tmp" && gradle wrapper --gradle-version 9.3.1 --distribution-type bin)
+          (cd "$tmp" && : > settings.gradle && gradle wrapper --gradle-version 9.3.1 --distribution-type bin --no-daemon)
           mkdir -p android/gradle/wrapper
           cp "$tmp/gradle/wrapper/gradle-wrapper.jar" android/gradle/wrapper/gradle-wrapper.jar
           chmod +x android/gradlew
