@@ -9,7 +9,6 @@ import '../core/session.dart';
 import '../core/wilayas.dart';
 import '../widgets/common.dart';
 import '../widgets/media_picker.dart';
-import 'chat.dart';
 import 'map.dart';
 import 'profile.dart';
 
