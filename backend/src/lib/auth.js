@@ -2,8 +2,26 @@ const jwt = require("jsonwebtoken");
 const prisma = require("./prisma");
 const { JWT_SECRET } = require("./config");
 
-function sign(user) {
-  return jwt.sign({ id: user.id, role: user.role, username: user.username }, JWT_SECRET, { expiresIn: "30d" });
+// `tv` (token version) lets the server revoke every older token of an account
+// (password change/reset). Tokens issued before v2.2 carry no `tv` and count as version 0.
+function sign(user, tokenVersion = 0) {
+  return jwt.sign({ id: user.id, role: user.role, username: user.username, tv: tokenVersion }, JWT_SECRET, { expiresIn: "30d" });
+}
+
+async function tokenVersionOf(userId) {
+  try {
+    const p = await prisma.sawtAljazairProfile.findUnique({ where: { userId }, select: { tokenVersion: true } });
+    return (p && p.tokenVersion) || 0;
+  } catch { return 0; }
+}
+
+/** Invalidate every existing token of the user and return the new version. */
+async function bumpTokenVersion(userId) {
+  const p = await prisma.sawtAljazairProfile.upsert({
+    where: { userId }, create: { userId, tokenVersion: 1 }, update: { tokenVersion: { increment: 1 } }, select: { tokenVersion: true }
+  });
+  invalidate(userId);
+  return p.tokenVersion;
 }
 
 const cache = new Map(); // id -> { at, value }
@@ -17,13 +35,14 @@ async function loadAuthUser(id) {
   const user = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true, username: true, isVerified: true } });
   let value = null;
   if (user) {
-    let banned = false, bannedReason = null;
+    let banned = false, bannedReason = null, tokenVersion = 0;
     try {
-      const p = await prisma.sawtAljazairProfile.findUnique({ where: { userId: id }, select: { banned: true, bannedReason: true } });
+      const p = await prisma.sawtAljazairProfile.findUnique({ where: { userId: id }, select: { banned: true, bannedReason: true, tokenVersion: true } });
       banned = !!(p && p.banned);
       bannedReason = (p && p.bannedReason) || null;
+      tokenVersion = (p && p.tokenVersion) || 0;
     } catch { /* profile table optional */ }
-    value = { ...user, banned, bannedReason };
+    value = { ...user, banned, bannedReason, tokenVersion };
   }
   cache.set(id, { at: Date.now(), value });
   return value;
@@ -43,6 +62,7 @@ async function auth(req, res, next) {
     catch { return res.status(401).json({ code: "INVALID_TOKEN", error: "Invalid token" }); }
     const u = await loadAuthUser(payload.id);
     if (!u) return res.status(401).json({ code: "INVALID_TOKEN", error: "Account not found" });
+    if ((payload.tv || 0) !== (u.tokenVersion || 0)) return res.status(401).json({ code: "SESSION_REVOKED", error: "Session expired. Please sign in again." });
     if (u.banned) return res.status(403).json({ code: "BANNED", error: u.bannedReason || "Account restricted" });
     req.user = { id: u.id, role: u.role, username: u.username, isVerified: u.isVerified };
     next();
@@ -65,4 +85,17 @@ function verifySocketToken(token) {
   return jwt.verify(token, JWT_SECRET);
 }
 
-module.exports = { sign, auth, staff, adminOnly, isStaff, invalidate, loadAuthUser, verifySocketToken };
+/** Optional auth: sets req.user when a valid token is sent, never rejects. */
+async function optionalAuth(req, _res, next) {
+  try {
+    const token = tokenFrom(req);
+    if (token) {
+      const payload = jwt.verify(token, JWT_SECRET);
+      const u = await loadAuthUser(payload.id);
+      if (u && !u.banned && (payload.tv || 0) === (u.tokenVersion || 0)) req.user = { id: u.id, role: u.role, username: u.username, isVerified: u.isVerified };
+    }
+  } catch { /* anonymous */ }
+  next();
+}
+
+module.exports = { sign, tokenVersionOf, bumpTokenVersion, optionalAuth, auth, staff, adminOnly, isStaff, invalidate, loadAuthUser, verifySocketToken };

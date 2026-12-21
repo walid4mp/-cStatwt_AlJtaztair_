@@ -4,7 +4,7 @@ const prisma = require("../lib/prisma");
 const cfg = require("../lib/config");
 const settings = require("../lib/settings");
 const upload = require("../lib/upload");
-const { auth, invalidate } = require("../lib/auth");
+const { auth, invalidate, sign, bumpTokenVersion } = require("../lib/auth");
 const { storeUpload } = require("../lib/storage");
 const { toUser } = require("../lib/users");
 const { asyncHandler, httpError, str, optStr, bool } = require("../lib/util");
@@ -49,6 +49,11 @@ router.patch("/me/profile", auth, upload.fields([{ name: "avatar", maxCount: 1 }
   if (b.wilaya !== undefined) profileData.wilaya = optStr(b.wilaya, 60);
   if (b.language !== undefined && cfg.languages.includes(b.language)) profileData.language = b.language;
   if (bool(b.removeAvatar)) userData.avatarUrl = null;
+  if (b.messagePrivacy !== undefined) {
+    const mp = String(b.messagePrivacy).toUpperCase();
+    if (!["EVERYONE", "FOLLOWING", "NOBODY"].includes(mp)) throw httpError(400, "INVALID_PRIVACY", "Invalid privacy value");
+    profileData.messagePrivacy = mp;
+  }
   for (const [key, field] of [["showPhone", "showPhone"], ["showWilaya", "showWilaya"], ["showBioInSearch", "showBioInSearch"]]) {
     if (b[key] !== undefined) profileData[field] = bool(b[key]);
   }
@@ -94,13 +99,16 @@ router.put("/me/language", auth, asyncHandler(async (req, res) => {
 }));
 
 router.post("/me/password", auth, asyncHandler(async (req, res) => {
-  const current = String(req.body.current || "");
-  const next = String(req.body.next || "");
+  // Accept both spellings: v2.0 clients sent currentPassword/newPassword.
+  const current = String(req.body.current ?? req.body.currentPassword ?? "");
+  const next = String(req.body.next ?? req.body.newPassword ?? "");
   if (next.length < 6 || next.length > 128) throw httpError(400, "WEAK_PASSWORD", "Password must be at least 6 characters");
   const u = await prisma.user.findUnique({ where: { id: req.user.id } });
   if (!u || !(await bcrypt.compare(current, u.passwordHash))) throw httpError(403, "INVALID_CREDENTIALS", "Current password is incorrect");
   await prisma.user.update({ where: { id: u.id }, data: { passwordHash: await bcrypt.hash(next, 12) } });
-  res.json({ ok: true });
+  // Sign out other devices; this device receives a fresh token.
+  const tv = await bumpTokenVersion(u.id);
+  res.json({ ok: true, token: sign(u, tv) });
 }));
 
 router.delete("/me", auth, asyncHandler(async (req, res) => {

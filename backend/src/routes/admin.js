@@ -3,9 +3,9 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const prisma = require("../lib/prisma");
 const settings = require("../lib/settings");
-const { auth, staff, adminOnly, invalidate } = require("../lib/auth");
+const { auth, staff, adminOnly, invalidate, bumpTokenVersion } = require("../lib/auth");
 const { USER_SELECT, toUsers, toUser } = require("../lib/users");
-const { notify, getIO, sendPush } = require("../lib/notify");
+const { notify, getIO, notifyMany, activeUserIds } = require("../lib/notify");
 const { audit } = require("../lib/audit");
 const { asyncHandler, httpError, clampInt, str, optStr, parseDate, bool, makeId } = require("../lib/util");
 const { shapeReports, INCLUDE: REPORT_INCLUDE, STATUSES } = require("./reports");
@@ -18,7 +18,7 @@ router.use("/admin", auth, staff);
 router.get("/admin/stats", asyncHandler(async (_req, res) => {
   const since = new Date(Date.now() - 7 * 24 * 3600 * 1000);
   const [users, posts, reports, pendingReports, verifiedUsers, lostFound, openFlags, pendingVerifications,
-    newUsers7, newReports7, byStatus, byType, byWilaya, uRows, rRows, pRows] = await Promise.all([
+    newUsers7, newReports7, byStatus, byType, byWilaya, uRows, rRows, pRows, comments, news, activeStories, activeAds, bannedUsers] = await Promise.all([
     prisma.user.count(), prisma.post.count(), prisma.report.count(),
     prisma.report.count({ where: { status: "PENDING" } }),
     prisma.user.count({ where: { isVerified: true } }),
@@ -32,14 +32,18 @@ router.get("/admin/stats", asyncHandler(async (_req, res) => {
     prisma.report.groupBy({ by: ["wilaya"], _count: { _all: true }, orderBy: { _count: { wilaya: "desc" } }, take: 10 }),
     prisma.$queryRaw`SELECT to_char(date_trunc('day',"createdAt"),'YYYY-MM-DD') AS d, count(*)::int AS c FROM "User" WHERE "createdAt" > NOW() - INTERVAL '14 days' GROUP BY 1 ORDER BY 1`,
     prisma.$queryRaw`SELECT to_char(date_trunc('day',"createdAt"),'YYYY-MM-DD') AS d, count(*)::int AS c FROM "Report" WHERE "createdAt" > NOW() - INTERVAL '14 days' GROUP BY 1 ORDER BY 1`,
-    prisma.$queryRaw`SELECT to_char(date_trunc('day',"createdAt"),'YYYY-MM-DD') AS d, count(*)::int AS c FROM "Post" WHERE "createdAt" > NOW() - INTERVAL '14 days' GROUP BY 1 ORDER BY 1`
+    prisma.$queryRaw`SELECT to_char(date_trunc('day',"createdAt"),'YYYY-MM-DD') AS d, count(*)::int AS c FROM "Post" WHERE "createdAt" > NOW() - INTERVAL '14 days' GROUP BY 1 ORDER BY 1`,
+    prisma.comment.count(), prisma.newsArticle.count(),
+    prisma.story.count({ where: { expiresAt: { gt: new Date() } } }),
+    prisma.ad.count({ where: { active: true } }),
+    prisma.sawtAljazairProfile.count({ where: { banned: true } })
   ]);
   // Fill missing days so charts are continuous.
   const days = [];
   for (let i = 13; i >= 0; i--) days.push(new Date(Date.now() - i * 24 * 3600 * 1000).toISOString().slice(0, 10));
   const fill = (rows) => { const m = new Map(rows.map((r) => [r.d, r.c])); return days.map((d) => ({ date: d, count: m.get(d) || 0 })); };
   res.json({
-    users, posts, reports, pendingReports, verifiedUsers, lostFound, openFlags, pendingVerifications, newUsers7, newReports7,
+    users, posts, reports, pendingReports, comments, news, activeStories, activeAds, bannedUsers, verifiedUsers, lostFound, openFlags, pendingVerifications, newUsers7, newReports7,
     byStatus: Object.fromEntries(byStatus.map((x) => [x.status, x._count._all])),
     byType: Object.fromEntries(byType.map((x) => [x.type, x._count._all])),
     byWilaya: byWilaya.map((x) => ({ wilaya: x.wilaya, count: x._count._all })),
@@ -160,6 +164,7 @@ router.post("/admin/users/:id/reset-password", adminOnly, asyncHandler(async (re
   if (!target) throw httpError(404, "NOT_FOUND", "User not found");
   const temp = crypto.randomBytes(6).toString("base64").replace(/[^A-Za-z0-9]/g, "x").slice(0, 10);
   await prisma.user.update({ where: { id: target.id }, data: { passwordHash: await bcrypt.hash(temp, 12) } });
+  await bumpTokenVersion(target.id);
   await audit(req.user, "USER_RESET_PASSWORD", "USER", target.id, target.username);
   res.json({ tempPassword: temp });
 }));
@@ -204,6 +209,25 @@ router.get("/admin/lost-found", asyncHandler(async (req, res) => {
   res.json(rows.map((r, i) => ({ ...r, user: users[i] })));
 }));
 
+// ---------------------------------------------------------------- comments
+router.get("/admin/comments", asyncHandler(async (req, res) => {
+  const and = [];
+  const q = str(req.query.q, 80);
+  if (q) and.push({ body: { contains: q, mode: "insensitive" } });
+  if (req.query.userId) and.push({ userId: String(req.query.userId) });
+  const before = parseDate(req.query.before);
+  if (before) and.push({ createdAt: { lt: before } });
+  const rows = await prisma.comment.findMany({
+    where: { AND: and }, orderBy: { createdAt: "desc" }, take: clampInt(req.query.limit, 40, 100),
+    include: { user: { select: USER_SELECT }, post: { select: { id: true, title: true, body: true } } }
+  });
+  const users = await toUsers(rows.map((c) => c.user));
+  res.json(rows.map((c, i) => ({
+    id: c.id, body: c.body, createdAt: c.createdAt, parentId: c.parentId, user: users[i],
+    post: c.post ? { id: c.post.id, text: `${c.post.title || ""} ${c.post.body || ""}`.trim().slice(0, 120) } : null
+  })));
+}));
+
 // ---------------------------------------------------------------- flags (content reports)
 async function describeTarget(type, id) {
   try {
@@ -211,6 +235,8 @@ async function describeTarget(type, id) {
     if (type === "COMMENT") { const c = await prisma.comment.findUnique({ where: { id }, select: { body: true } }); return c ? { text: (c.body || "").slice(0, 200) } : null; }
     if (type === "REPORT") { const r = await prisma.report.findUnique({ where: { id }, select: { title: true, status: true } }); return r ? { text: r.title, status: r.status } : null; }
     if (type === "USER" || type === "CONVERSATION") { const u = await prisma.user.findUnique({ where: { id }, select: { username: true, displayName: true } }); return u ? { text: `${u.displayName} (@${u.username})` } : null; }
+    if (type === "STORY") { const st = await prisma.story.findUnique({ where: { id }, select: { caption: true, mediaType: true } }); return st ? { text: st.caption || st.mediaType } : null; }
+    if (type === "NEWS") { const n = await prisma.newsArticle.findUnique({ where: { id }, select: { title: true } }); return n ? { text: n.title } : null; }
     if (type === "LOSTFOUND") { const l = await prisma.lostFound.findUnique({ where: { id }, select: { title: true } }); return l ? { text: l.title } : null; }
   } catch { /* ignore */ }
   return null;
@@ -239,6 +265,8 @@ router.patch("/admin/flags/:id", asyncHandler(async (req, res) => {
     } else if (f.targetType === "COMMENT") await prisma.comment.deleteMany({ where: { id: f.targetId } });
     else if (f.targetType === "REPORT") await prisma.report.updateMany({ where: { id: f.targetId }, data: { status: "REJECTED" } });
     else if (f.targetType === "LOSTFOUND") await prisma.lostFound.deleteMany({ where: { id: f.targetId } });
+    else if (f.targetType === "STORY") await prisma.story.deleteMany({ where: { id: f.targetId } });
+    else if (f.targetType === "NEWS") await prisma.newsArticle.updateMany({ where: { id: f.targetId }, data: { published: false } });
   }
   const row = await prisma.flag.update({ where: { id: f.id }, data: { status, note: optStr(req.body.note, 500), handledBy: req.user.id } });
   await audit(req.user, "FLAG_HANDLE", f.targetType, f.targetId, `${status}${action ? ` / ${action}` : ""}`);
@@ -288,20 +316,9 @@ router.post("/admin/broadcast", adminOnly, asyncHandler(async (req, res) => {
   } else if (audience === "STAFF") {
     ids = (await prisma.user.findMany({ where: { role: { in: ["ADMIN", "MODERATOR"] } }, select: { id: true } })).map((u) => u.id);
   } else {
-    const banned = new Set((await prisma.sawtAljazairProfile.findMany({ where: { banned: true }, select: { userId: true } })).map((p) => p.userId));
-    ids = (await prisma.user.findMany({ select: { id: true } })).map((u) => u.id).filter((id) => !banned.has(id));
+    ids = await activeUserIds();
   }
-  for (let i = 0; i < ids.length; i += 1000) {
-    await prisma.notification.createMany({
-      data: ids.slice(i, i + 1000).map((userId) => ({ userId, type: "broadcast", title, body, data: { screen: "notifications" } }))
-    });
-  }
-  const io = getIO();
-  if (io && ids.length) {
-    const payload = { id: null, type: "broadcast", title, body, read: false, createdAt: new Date().toISOString() };
-    for (let i = 0; i < ids.length; i += 500) io.to(ids.slice(i, i + 500).map((id) => `user:${id}`)).emit("notification:new", payload);
-  }
-  sendPush(ids, { title, body, data: { type: "broadcast" } });
+  await notifyMany(ids, { type: "broadcast", title, body, data: { screen: "notifications" } });
   const rec = await prisma.broadcast.create({
     data: { id: makeId("b"), title, body, audience, wilaya, sentCount: ids.length, createdBy: req.user.id }
   });

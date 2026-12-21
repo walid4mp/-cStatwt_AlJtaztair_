@@ -1,7 +1,8 @@
 const express = require("express");
 const prisma = require("../lib/prisma");
 const upload = require("../lib/upload");
-const { auth } = require("../lib/auth");
+const { auth, isStaff } = require("../lib/auth");
+const { blockBetween } = require("../lib/blocks");
 const { storeUpload } = require("../lib/storage");
 const { USER_SELECT, toUsers } = require("../lib/users");
 const { getIO, sendPush, emitUser, notifyStaff } = require("../lib/notify");
@@ -32,6 +33,20 @@ async function blockState(conversationId, me, otherId) {
     byMe: rows.some((b) => b.blockerId === me && b.blockedId === otherId),
     byOther: rows.some((b) => b.blockerId === otherId && b.blockedId === me)
   };
+}
+
+/** May `sender` start a conversation with / write to `recipientId`? Throws a 403 otherwise. */
+async function assertCanMessage(sender, recipientId) {
+  const ub = await blockBetween(sender.id, recipientId);
+  if (ub.byMe || ub.byOther) throw httpError(403, "BLOCKED", "Conversation is blocked");
+  if (isStaff(sender)) return;
+  const p = await prisma.sawtAljazairProfile.findUnique({ where: { userId: recipientId }, select: { messagePrivacy: true } }).catch(() => null);
+  const mode = (p && p.messagePrivacy) || "EVERYONE";
+  if (mode === "NOBODY") throw httpError(403, "MESSAGES_DISABLED", "This user does not accept messages");
+  if (mode === "FOLLOWING") {
+    const f = await prisma.follow.findUnique({ where: { followerId_followingId: { followerId: recipientId, followingId: sender.id } } });
+    if (!f) throw httpError(403, "MESSAGES_FOLLOWING_ONLY", "This user only accepts messages from people they follow");
+  }
 }
 
 async function shapeConversations(rows, me) {
@@ -87,6 +102,7 @@ router.post("/conversations", auth, asyncHandler(async (req, res) => {
     include: { members: true }
   });
   if (!conv || conv.members.length !== 2) {
+    await assertCanMessage(req.user, otherId); // existing conversations stay readable
     conv = await prisma.conversation.create({
       data: { members: { create: [{ userId: req.user.id }, { userId: otherId }] } },
       include: { members: true }
@@ -94,7 +110,8 @@ router.post("/conversations", auth, asyncHandler(async (req, res) => {
   }
   const [ou] = await toUsers([other]);
   const bs = await blockState(conv.id, req.user.id, otherId);
-  res.json({ id: conv.id, other: ou, blockedByMe: bs.byMe, blockedMe: bs.byOther });
+  const ub = await blockBetween(req.user.id, otherId);
+  res.json({ id: conv.id, other: ou, blockedByMe: bs.byMe || ub.byMe, blockedMe: bs.byOther || ub.byOther });
 }));
 
 router.get("/conversations/:id/messages", auth, asyncHandler(async (req, res) => {
@@ -123,6 +140,7 @@ router.post("/conversations/:id/messages", auth, messageLimiter, upload.single("
   if (!other || members.length !== 2) throw httpError(400, "INVALID_CONVERSATION", "Invalid conversation");
   const bs = await blockState(req.params.id, req.user.id, other.userId);
   if (bs.byMe || bs.byOther) throw httpError(403, "BLOCKED", "Conversation is blocked");
+  await assertCanMessage(req.user, other.userId);
   const body = str(req.body.body, 5000);
   if (!body && !req.file) throw httpError(400, "EMPTY_MESSAGE", "Message cannot be empty");
   let media = null;

@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
 import '../core/api.dart';
 import '../core/config.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
+import '../core/notifier.dart';
+import '../core/theme.dart';
 import '../core/wilayas.dart';
 
 // ------------------------------------------------------------------ feedback
@@ -369,11 +372,17 @@ class NetImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    // Decode at display size instead of full camera resolution (saves a lot of memory in long feeds).
+    final mq = MediaQuery.maybeOf(context);
+    final logical = (width != null && width!.isFinite) ? width! : (mq?.size.width ?? 400);
+    final cacheW = (logical * (mq?.devicePixelRatio ?? 2)).round().clamp(64, 1440);
     final img = Image.network(
       Api.url(url),
       width: width,
       height: height,
       fit: fit,
+      cacheWidth: cacheW,
+      gaplessPlayback: true,
       loadingBuilder: (c, child, p) {
         if (p == null) return child;
         final total = p.expectedTotalBytes;
@@ -398,7 +407,11 @@ class NetImage extends StatelessWidget {
 
 class VideoBox extends StatefulWidget {
   final String url;
-  const VideoBox({super.key, required this.url});
+  /// When false (default) nothing is downloaded until the user taps play.
+  final bool autoInit;
+  final bool autoPlay;
+  final bool loop;
+  const VideoBox({super.key, required this.url, this.autoInit = false, this.autoPlay = false, this.loop = false});
   @override
   State<VideoBox> createState() => _VideoBoxState();
 }
@@ -406,23 +419,40 @@ class VideoBox extends StatefulWidget {
 class _VideoBoxState extends State<VideoBox> {
   VideoPlayerController? _c;
   bool _failed = false;
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
-    _init();
+    if (widget.autoInit) _init(play: widget.autoPlay);
   }
 
-  Future<void> _init() async {
+  Future<void> _init({bool play = true}) async {
+    if (_started) return;
+    _started = true;
     final c = VideoPlayerController.networkUrl(Uri.parse(Api.url(widget.url)));
     _c = c;
+    if (mounted) setState(() {});
     try {
       await c.initialize();
+      await c.setLooping(widget.loop);
       c.addListener(_tick);
+      if (play) await c.play();
       if (mounted) setState(() {});
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
+  }
+
+  void _retry() {
+    _c?.removeListener(_tick);
+    _c?.dispose();
+    setState(() {
+      _c = null;
+      _failed = false;
+      _started = false;
+    });
+    _init();
   }
 
   void _tick() {
@@ -447,7 +477,26 @@ class _VideoBoxState extends State<VideoBox> {
           const Icon(Icons.videocam_off_rounded, size: 36),
           const SizedBox(height: 6),
           Text(context.tr('video_failed')),
+          TextButton.icon(onPressed: _retry, icon: const Icon(Icons.refresh_rounded), label: Text(context.tr('retry'))),
         ])),
+      );
+    }
+    if (!_started) {
+      return GestureDetector(
+        onTap: _init,
+        child: Container(
+          height: 220,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF14261C), Colors.black]),
+          ),
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), shape: BoxShape.circle, border: Border.all(color: Colors.white38)),
+              child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 44),
+            ),
+          ),
+        ),
       );
     }
     if (c == null || !c.value.isInitialized) {
@@ -684,4 +733,147 @@ class Debouncer {
   }
 
   void dispose() => _t?.cancel();
+}
+
+// ------------------------------------------------------------------ sharing
+/// Public link for a shared item (served by the API: /p/:id posts, /n/:id news).
+String publicLink(String path) => '${Api.base}$path';
+
+Future<void> copyLink(BuildContext context, String path) async {
+  await Clipboard.setData(ClipboardData(text: publicLink(path)));
+  if (context.mounted) toast(context, context.tr('link_copied'));
+}
+
+Future<void> shareLink(BuildContext context, String path, {String? title}) async {
+  final url = publicLink(path);
+  final text = (title == null || title.trim().isEmpty) ? url : '${title.trim()}\n$url';
+  final ok = await SystemBridge.share(text, subject: title);
+  if (!ok && context.mounted) await copyLink(context, path);
+}
+
+// ------------------------------------------------------------------ skeletons
+/// Pulsing placeholder used while lists load (feels faster than a spinner).
+class Skeleton extends StatefulWidget {
+  final double height;
+  final double? width;
+  final double radius;
+  const Skeleton({super.key, this.height = 14, this.width, this.radius = 8});
+  @override
+  State<Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.45, end: 1).animate(CurvedAnimation(parent: _a, curve: Curves.easeInOut)),
+      child: Container(
+        height: widget.height,
+        width: widget.width,
+        decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(widget.radius)),
+      ),
+    );
+  }
+}
+
+class FeedSkeleton extends StatelessWidget {
+  final int count;
+  const FeedSkeleton({super.key, this.count = 3});
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+      itemCount: count,
+      separatorBuilder: (_, i) => const SizedBox(height: 12),
+      itemBuilder: (_, i) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Skeleton(height: 44, width: 44, radius: 22),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: const [
+                Skeleton(height: 13, width: 140),
+                SizedBox(height: 8),
+                Skeleton(height: 11, width: 90),
+              ])),
+            ]),
+            const SizedBox(height: 16),
+            const Skeleton(height: 12),
+            const SizedBox(height: 8),
+            const Skeleton(height: 12, width: 220),
+            if (i.isEven) ...[const SizedBox(height: 14), const Skeleton(height: 170, radius: 16)],
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ surfaces
+/// Rounded surface with the soft premium shadow.
+class SoftCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final VoidCallback? onTap;
+  final Gradient? gradient;
+  const SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.gradient});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: gradient == null ? cs.surface : null,
+        gradient: gradient,
+        borderRadius: BorderRadius.circular(AppTokens.radiusL),
+        border: gradient == null ? Border.all(color: cs.outlineVariant.withValues(alpha: 0.7)) : null,
+        boxShadow: AppTokens.softShadow(context),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppTokens.radiusL),
+          onTap: onTap,
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// Avatar wrapped in the story ring (gradient when there are unseen stories).
+class StoryAvatar extends StatelessWidget {
+  final AppUser user;
+  final bool unseen;
+  final double radius;
+  const StoryAvatar({super.key, required this.user, this.unseen = true, this.radius = 30});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(2.6),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: unseen ? AppTokens.storyGradient : null,
+        color: unseen ? null : cs.outlineVariant,
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(2.4),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: Theme.of(context).scaffoldBackgroundColor),
+        child: AppAvatar(url: user.avatarUrl, name: user.name, radius: radius),
+      ),
+    );
+  }
 }

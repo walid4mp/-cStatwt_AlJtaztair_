@@ -20,6 +20,7 @@ import 'admin/admin_users.dart';
 import 'auth.dart';
 import 'chat.dart';
 import 'lostfound.dart';
+import 'news.dart';
 import 'notifications.dart';
 import 'posts.dart';
 import 'reports.dart';
@@ -149,6 +150,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           _Tile(Icons.fact_check_rounded, context.tr('my_reports'), kGreen, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyReportsPage()))),
                           _Tile(Icons.dynamic_feed_rounded, context.tr('my_posts'), kGreen, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyPostsPage()))),
                           _Tile(Icons.bookmark_rounded, context.tr('saved_posts'), const Color(0xFF6A1B9A), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SavedPostsPage()))),
+                          _Tile(Icons.newspaper_rounded, context.tr('saved_news'), const Color(0xFF3949AB), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SavedNewsPage()))),
                           _Tile(Icons.manage_search_rounded, context.tr('lost_found'), const Color(0xFF00838F), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LostFoundPage()))),
                           _Tile(Icons.notifications_rounded, context.tr('notifications'), const Color(0xFFEF6C00), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsPage()))),
                           _Tile(Icons.verified_user_rounded, context.tr('request_verification'), const Color(0xFF1E88E5), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VerificationPage()))),
@@ -179,13 +181,21 @@ class _ProfilePageState extends State<ProfilePage> {
 class _Stat extends StatelessWidget {
   final String value;
   final String label;
-  const _Stat({required this.value, required this.label});
+  final VoidCallback? onTap;
+  const _Stat({required this.value, required this.label, this.onTap});
   @override
   Widget build(BuildContext context) => Expanded(
-        child: Column(children: [
-          Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-          Text(label, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ]),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(children: [
+              Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+              Text(label, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            ]),
+          ),
+        ),
       );
 }
 
@@ -450,6 +460,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
   bool _isMe = false;
   bool _loading = true;
   bool _busyFollow = false;
+  bool _blockedByMe = false;
   Object? _error;
   List<Post> _posts = [];
 
@@ -470,6 +481,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
         _stats = Map<String, dynamic>.from((d['stats'] as Map?) ?? {});
         _following = d['isFollowing'] == true;
         _isMe = d['isMe'] == true;
+        _blockedByMe = d['blockedByMe'] == true;
         _posts = posts;
         _loading = false;
       });
@@ -492,6 +504,26 @@ class _UserProfilePageState extends State<UserProfilePage> {
       if (mounted) toast(context, errMsg(e), error: true);
     } finally {
       if (mounted) setState(() => _busyFollow = false);
+    }
+  }
+
+  Future<void> _toggleBlock() async {
+    final blocking = !_blockedByMe;
+    if (blocking) {
+      final ok = await confirmDialog(context, title: context.tr('block_user'), message: context.tr('block_user_confirm'), danger: true);
+      if (!ok || !mounted) return;
+    }
+    try {
+      if (blocking) {
+        await api.post('/users/${widget.userId}/block');
+      } else {
+        await api.delete('/users/${widget.userId}/block');
+      }
+      if (!mounted) return;
+      toast(context, context.tr(blocking ? 'user_blocked' : 'user_unblocked'));
+      await _load();
+    } catch (e) {
+      if (mounted) toast(context, errMsg(e), error: true);
     }
   }
 
@@ -518,10 +550,12 @@ class _UserProfilePageState extends State<UserProfilePage> {
             PopupMenuButton<String>(
               onSelected: (v) {
                 if (v == 'flag') _flag();
+                if (v == 'block') _toggleBlock();
                 if (v == 'admin') Navigator.push(context, MaterialPageRoute(builder: (_) => AdminUserPage(userId: widget.userId)));
               },
               itemBuilder: (_) => [
                 PopupMenuItem(value: 'flag', child: Text(context.tr('report_user'))),
+                PopupMenuItem(value: 'block', child: Text(context.tr(_blockedByMe ? 'unblock_user' : 'block_user'))),
                 if (Session.I.user?.isStaff == true) PopupMenuItem(value: 'admin', child: Text(context.tr('manage_user'))),
               ],
             ),
@@ -549,10 +583,16 @@ class _UserProfilePageState extends State<UserProfilePage> {
                           const SizedBox(height: 14),
                           Row(children: [
                             _Stat(value: '${_stats['posts'] ?? 0}', label: context.tr('posts')),
-                            _Stat(value: '${_stats['followers'] ?? 0}', label: context.tr('followers')),
-                            _Stat(value: '${_stats['following'] ?? 0}', label: context.tr('following')),
+                            _Stat(value: '${_stats['followers'] ?? 0}', label: context.tr('followers'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FollowListPage(userId: widget.userId, followers: true)))),
+                            _Stat(value: '${_stats['following'] ?? 0}', label: context.tr('following'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FollowListPage(userId: widget.userId, followers: false)))),
                           ]),
-                          if (!_isMe) ...[
+                          if (!_isMe && _blockedByMe) ...[
+                            const SizedBox(height: 14),
+                            Text(context.tr('you_blocked_user'), textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(onPressed: _toggleBlock, icon: const Icon(Icons.lock_open_rounded), label: Text(context.tr('unblock_user'))),
+                          ],
+                          if (!_isMe && !_blockedByMe) ...[
                             const SizedBox(height: 14),
                             Row(children: [
                               Expanded(
@@ -656,6 +696,126 @@ class _UserSearchPageState extends State<UserSearchPage> {
                             );
                           },
                         ),
+    );
+  }
+}
+
+// ======================================================================== followers / following
+class FollowListPage extends StatefulWidget {
+  final String userId;
+  final bool followers;
+  const FollowListPage({super.key, required this.userId, required this.followers});
+  @override
+  State<FollowListPage> createState() => _FollowListPageState();
+}
+
+class _FollowListPageState extends State<FollowListPage> {
+  late Future<List<AppUser>> _f = _load();
+
+  Future<List<AppUser>> _load() async =>
+      asMapList(await api.get('/users/${widget.userId}/${widget.followers ? 'followers' : 'following'}')).map(AppUser.fromJson).toList();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(context.tr(widget.followers ? 'followers' : 'following'))),
+      body: FutureBuilder<List<AppUser>>(
+        future: _f,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) return const LoadingView();
+          if (snap.hasError) return ErrorState(error: snap.error!, onRetry: () => setState(() => _f = _load()));
+          final rows = snap.data ?? const <AppUser>[];
+          if (rows.isEmpty) return EmptyState(icon: Icons.group_rounded, title: context.tr('no_users'));
+          return RefreshIndicator(
+            onRefresh: () async {
+              setState(() => _f = _load());
+              await _f;
+            },
+            child: ListView.separated(
+              itemCount: rows.length,
+              separatorBuilder: (_, i) => const Divider(indent: 72),
+              itemBuilder: (_, i) {
+                final u = rows[i];
+                return ListTile(
+                  leading: AppAvatar(url: u.avatarUrl, name: u.name),
+                  title: UserNameRow(u),
+                  subtitle: Text('@${u.username}'),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => UserProfilePage(userId: u.id))),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ======================================================================== blocked users
+class BlockedUsersPage extends StatefulWidget {
+  const BlockedUsersPage({super.key});
+  @override
+  State<BlockedUsersPage> createState() => _BlockedUsersPageState();
+}
+
+class _BlockedUsersPageState extends State<BlockedUsersPage> {
+  List<AppUser> _rows = [];
+  bool _loading = true;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final rows = asMapList(await api.get('/me/blocks')).map(AppUser.fromJson).toList();
+      if (mounted) setState(() { _rows = rows; _loading = false; });
+    } catch (e) {
+      if (mounted) setState(() { _error = e; _loading = false; });
+    }
+  }
+
+  Future<void> _unblock(AppUser u) async {
+    try {
+      await api.delete('/users/${u.id}/block');
+      if (!mounted) return;
+      setState(() => _rows.removeWhere((x) => x.id == u.id));
+      toast(context, context.tr('user_unblocked'));
+    } catch (e) {
+      if (mounted) toast(context, errMsg(e), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(context.tr('blocked_users'))),
+      body: _loading
+          ? const LoadingView()
+          : _error != null
+              ? ErrorState(error: _error!, onRetry: _load)
+              : _rows.isEmpty
+                  ? EmptyState(icon: Icons.block_rounded, title: context.tr('no_blocked_users'))
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView.separated(
+                        itemCount: _rows.length,
+                        separatorBuilder: (_, i) => const Divider(indent: 72),
+                        itemBuilder: (_, i) {
+                          final u = _rows[i];
+                          return ListTile(
+                            leading: AppAvatar(url: u.avatarUrl, name: u.name),
+                            title: UserNameRow(u),
+                            subtitle: Text('@${u.username}'),
+                            trailing: OutlinedButton(onPressed: () => _unblock(u), child: Text(context.tr('unblock'))),
+                          );
+                        },
+                      ),
+                    ),
     );
   }
 }

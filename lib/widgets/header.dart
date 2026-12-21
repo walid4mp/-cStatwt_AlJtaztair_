@@ -14,11 +14,13 @@ class AppMark extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(size * 0.3),
-          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [kDeepGreen, kGreen]),
-          boxShadow: [BoxShadow(color: kDeepGreen.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 4))],
+          borderRadius: BorderRadius.circular(size * 0.28),
+          boxShadow: [BoxShadow(color: kDeepGreen.withValues(alpha: 0.22), blurRadius: size * 0.3, offset: Offset(0, size * 0.08))],
         ),
-        child: Icon(Icons.shield_rounded, color: Colors.white, size: size * 0.58),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(size * 0.28),
+          child: Image.asset('assets/branding/app_icon.png', width: size, height: size, cacheWidth: (size * 3).round(), filterQuality: FilterQuality.medium),
+        ),
       );
 }
 
@@ -40,7 +42,7 @@ class TopHeader extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, height: 1.2)),
               if (subtitle != null) Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
             ]),
           ),

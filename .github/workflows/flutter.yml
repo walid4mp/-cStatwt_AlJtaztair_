@@ -2,13 +2,41 @@ name: Flutter Android
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'claude/**' ]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sawt_test
+        ports: [ '5432:5432' ]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sawt_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma db push --skip-generate
+      - run: npm test
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -71,6 +99,9 @@ jobs:
           grep -E "^\s*(error|warning) •" analyze.txt || echo "(none)"
           exit $code
 
+      - name: Run Flutter tests
+        run: flutter test
+
       - name: Resolve API URL
         run: echo "API_URL=${API_URL:-https://cstatwt-aljtaztair.onrender.com}" >> "$GITHUB_ENV"
         env:
@@ -95,7 +126,7 @@ jobs:
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: sawt-aljazair-v2.0.0-android
+          name: sawt-aljazair-v2.2.0-android
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/release/app-release.aab

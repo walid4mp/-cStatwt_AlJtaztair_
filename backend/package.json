@@ -1,13 +1,14 @@
 {
   "name": "sawt-aljazair-api",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "scripts": {
     "start": "node prisma/bootstrap.js && node src/server.js",
     "dev": "node --watch src/server.js",
     "prisma": "prisma",
     "postinstall": "prisma generate",
-    "migrate:safe": "node prisma/safe-migrate.js"
+    "migrate:safe": "node prisma/safe-migrate.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.679.0",

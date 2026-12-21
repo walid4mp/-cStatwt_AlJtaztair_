@@ -33,36 +33,41 @@ enum LostFoundKind {
 }
 
 model User {
-  id              String               @id @default(cuid())
-  username        String               @unique
-  displayName     String
-  email           String               @unique
-  passwordHash    String
-  bio             String?
-  avatarUrl       String?
-  phone           String?
-  whatsapp        String?
-  role            String               @default("USER")
-  isVerified      Boolean              @default(false)
-  coverUrl        String?
-  coverType       String?
-  coverPosY       Float                @default(0.5)
-  createdAt       DateTime             @default(now())
-  posts           Post[]
-  reports         Report[]
-  comments        Comment[]
-  likes           Like[]
-  saves           Save[]
-  sentMessages    Message[]            @relation("sentMessages")
-  memberships     ConversationMember[]
-  notifications   Notification[]
-  verification    VerificationRequest?
-  lostFound       LostFound[]
-  following       Follow[]             @relation("following")
-  followers       Follow[]             @relation("followers")
-  blockedBy       Block[]              @relation("blocked")
-  blocks          Block[]              @relation("blocks")
-  devices         DeviceToken[]
+  id            String               @id @default(cuid())
+  username      String               @unique
+  displayName   String
+  email         String               @unique
+  passwordHash  String
+  bio           String?
+  avatarUrl     String?
+  phone         String?
+  whatsapp      String?
+  role          String               @default("USER")
+  isVerified    Boolean              @default(false)
+  coverUrl      String?
+  coverType     String?
+  coverPosY     Float                @default(0.5)
+  createdAt     DateTime             @default(now())
+  posts         Post[]
+  reports       Report[]
+  comments      Comment[]
+  likes         Like[]
+  saves         Save[]
+  sentMessages  Message[]            @relation("sentMessages")
+  memberships   ConversationMember[]
+  notifications Notification[]
+  verification  VerificationRequest?
+  lostFound     LostFound[]
+  following     Follow[]             @relation("following")
+  followers     Follow[]             @relation("followers")
+  blockedBy     Block[]              @relation("blocked")
+  blocks        Block[]              @relation("blocks")
+  devices       DeviceToken[]
+  userBlocks    UserBlock[]          @relation("userBlocker")
+  userBlockedBy UserBlock[]          @relation("userBlocked")
+  stories       Story[]
+  storyViews    StoryView[]
+  newsSaves     NewsSave[]
 }
 
 model Follow {
@@ -71,53 +76,63 @@ model Follow {
   createdAt   DateTime @default(now())
   follower    User     @relation("following", fields: [followerId], references: [id], onDelete: Cascade)
   following   User     @relation("followers", fields: [followingId], references: [id], onDelete: Cascade)
+
   @@unique([followerId, followingId])
 }
 
 model Post {
-  id          String    @id @default(cuid())
-  authorId    String
-  title       String?
-  body        String?
-  wilaya      String?
-  city        String?
-  latitude    Float?
-  longitude   Float?
-  mediaUrl    String?
-  mediaType   MediaType?
-  hidden      Boolean   @default(false)
-  createdAt   DateTime  @default(now())
-  author      User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  likes       Like[]
-  saves       Save[]
-  comments    Comment[]
+  id        String     @id @default(cuid())
+  authorId  String
+  title     String?
+  body      String?
+  wilaya    String?
+  city      String?
+  latitude  Float?
+  longitude Float?
+  mediaUrl  String?
+  mediaType MediaType?
+  hidden    Boolean    @default(false)
+  createdAt DateTime   @default(now())
+  editedAt  DateTime?
+  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  likes     Like[]
+  saves     Save[]
+  comments  Comment[]
 }
 
 model Like {
-  userId  String
-  postId  String
-  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  post    Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId String
+  postId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
   @@unique([userId, postId])
 }
 
 model Save {
-  id      String   @id @default(cuid())
-  userId  String
-  postId  String
-  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  post    Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  userId String
+  postId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
   @@unique([userId, postId])
 }
 
 model Comment {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   userId    String?
   postId    String
+  parentId  String?
   body      String?
-  createdAt DateTime @default(now())
-  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  editedAt  DateTime?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  parent    Comment?  @relation("replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Comment[] @relation("replies")
+
+  @@index([postId, createdAt])
 }
 
 model Report {
@@ -165,7 +180,7 @@ model VerificationRequest {
 }
 
 model LostFound {
-  id          String      @id @default(cuid())
+  id          String        @id @default(cuid())
   userId      String
   kind        LostFoundKind
   title       String
@@ -177,9 +192,9 @@ model LostFound {
   longitude   Float?
   imageUrl    String?
   contactHint String?
-  status      String      @default("OPEN")
-  createdAt   DateTime    @default(now())
-  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      String        @default("OPEN")
+  createdAt   DateTime      @default(now())
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Conversation {
@@ -198,17 +213,18 @@ model ConversationMember {
   lastReadAt     DateTime?
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@unique([conversationId, userId])
 }
 
 model Message {
-  id             String       @id @default(cuid())
+  id             String        @id @default(cuid())
   conversationId String?
   senderId       String
   body           String?
   mediaUrl       String?
   mediaType      String?
-  createdAt      DateTime     @default(now())
+  createdAt      DateTime      @default(now())
   readAt         DateTime?
   conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         User          @relation("sentMessages", fields: [senderId], references: [id], onDelete: Cascade)
@@ -223,6 +239,7 @@ model Block {
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   blocker        User         @relation("blocks", fields: [blockerId], references: [id], onDelete: Cascade)
   blocked        User         @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
   @@unique([conversationId, blockerId, blockedId])
 }
 
@@ -236,23 +253,28 @@ model Notification {
   read      Boolean  @default(false)
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, createdAt])
 }
 
 model SawtAljazairProfile {
-  id          String   @id @default(cuid())
-  userId      String   @unique
-  displayName String?
-  wilaya      String?
-  language    String?
-  banned      Boolean  @default(false)
-  bannedReason String?
-  lastSeenAt  DateTime?
-  showPhone   Boolean  @default(true)
-  showWilaya  Boolean  @default(true)
-  showBioInSearch Boolean @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  displayName     String?
+  wilaya          String?
+  language        String?
+  banned          Boolean   @default(false)
+  bannedReason    String?
+  lastSeenAt      DateTime?
+  showPhone       Boolean   @default(true)
+  showWilaya      Boolean   @default(true)
+  showBioInSearch Boolean   @default(true)
+  // v2.2: session revocation counter (bumped on password change/reset) and DM privacy
+  tokenVersion    Int       @default(0)
+  messagePrivacy  String    @default("EVERYONE") // EVERYONE | FOLLOWING | NOBODY
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
   @@map("SawtAljazairProfile")
 }
 
@@ -286,18 +308,20 @@ model Flag {
   note       String?
   handledBy  String?
   createdAt  DateTime @default(now())
+
   @@index([status, createdAt])
 }
 
 model AuditLog {
-  id        String   @id @default(cuid())
-  actorId   String
-  actorName String?
-  action    String
+  id         String   @id @default(cuid())
+  actorId    String
+  actorName  String?
+  action     String
   targetType String?
-  targetId  String?
-  detail    String?
-  createdAt DateTime @default(now())
+  targetId   String?
+  detail     String?
+  createdAt  DateTime @default(now())
+
   @@index([createdAt])
 }
 
@@ -325,6 +349,7 @@ model PasswordReset {
   attempts  Int      @default(0)
   expiresAt DateTime
   createdAt DateTime @default(now())
+
   @@index([userId])
 }
 
@@ -352,6 +377,103 @@ model CoverRequest {
   decidedById String?
   decidedAt   DateTime?
   createdAt   DateTime  @default(now())
+
   @@index([status, createdAt])
   @@index([userId])
+}
+
+// ---- v2.2 social, stories, news and ads (additive) ----
+
+model UserBlock {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+  blocker   User     @relation("userBlocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("userBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model Story {
+  id        String      @id @default(cuid())
+  authorId  String
+  mediaUrl  String
+  mediaType String // IMAGE | VIDEO
+  caption   String?
+  createdAt DateTime    @default(now())
+  expiresAt DateTime
+  author    User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  views     StoryView[]
+
+  @@index([authorId, expiresAt])
+  @@index([expiresAt])
+}
+
+model StoryView {
+  id        String   @id @default(cuid())
+  storyId   String
+  viewerId  String
+  createdAt DateTime @default(now())
+  story     Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  viewer    User     @relation(fields: [viewerId], references: [id], onDelete: Cascade)
+
+  @@unique([storyId, viewerId])
+}
+
+model NewsArticle {
+  id          String     @id @default(cuid())
+  title       String
+  summary     String?
+  body        String
+  category    String // NATIONAL | INTERNATIONAL | WILAYA | SPORTS | ECONOMY | POLITICS | CULTURE | TECH | HEALTH
+  wilaya      String?
+  sourceName  String
+  sourceUrl   String?
+  imageUrl    String?
+  videoUrl    String?
+  breaking    Boolean    @default(false)
+  published   Boolean    @default(true)
+  publishedAt DateTime   @default(now())
+  views       Int        @default(0)
+  createdById String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  saves       NewsSave[]
+
+  @@index([published, publishedAt])
+  @@index([category, publishedAt])
+}
+
+model NewsSave {
+  id        String      @id @default(cuid())
+  userId    String
+  newsId    String
+  createdAt DateTime    @default(now())
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  news      NewsArticle @relation(fields: [newsId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, newsId])
+}
+
+model Ad {
+  id          String    @id @default(cuid())
+  title       String
+  body        String?
+  imageUrl    String?
+  linkUrl     String?
+  advertiser  String?
+  placement   String    @default("FEED") // FEED | NEWS | BANNER
+  wilaya      String?
+  active      Boolean   @default(true)
+  startsAt    DateTime?
+  endsAt      DateTime?
+  impressions Int       @default(0)
+  clicks      Int       @default(0)
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([active, placement])
 }

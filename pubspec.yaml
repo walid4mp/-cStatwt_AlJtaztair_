@@ -1,7 +1,7 @@
 name: sawt_aljazair
 description: صوت الجزائر - منصة مدنية للإبلاغ والمشاركة المجتمعية.
 publish_to: "none"
-version: 2.1.0+28
+version: 2.2.0+29
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -34,3 +34,16 @@ flutter:
   assets:
     - assets/branding/app_poster.png
     - assets/branding/app_icon.png
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo-400.ttf
+          weight: 400
+        - asset: assets/fonts/Cairo-600.ttf
+          weight: 600
+        - asset: assets/fonts/Cairo-700.ttf
+          weight: 700
+        - asset: assets/fonts/Cairo-800.ttf
+          weight: 800
+        - asset: assets/fonts/Cairo-900.ttf
+          weight: 900

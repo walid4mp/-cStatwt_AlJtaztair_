@@ -53,3 +53,17 @@ class LocalNotifier {
     } catch (_) {}
   }
 }
+
+/// Small native helpers (see MainActivity.kt, channel dz.sawtaljazair.app/system).
+class SystemBridge {
+  static const MethodChannel _ch = MethodChannel('dz.sawtaljazair.app/system');
+
+  /// Opens the Android share sheet. Returns false when it could not be shown.
+  static Future<bool> share(String text, {String? subject}) async {
+    try {
+      return await _ch.invokeMethod<bool>('share', {'text': text, 'subject': subject}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+}

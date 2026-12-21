@@ -3,7 +3,7 @@ const bcrypt = require("bcryptjs");
 const prisma = require("../lib/prisma");
 const cfg = require("../lib/config");
 const settings = require("../lib/settings");
-const { sign } = require("../lib/auth");
+const { sign, bumpTokenVersion } = require("../lib/auth");
 const { toUser } = require("../lib/users");
 const { notify } = require("../lib/notify");
 const { sendMail } = require("../lib/mailer");
@@ -82,7 +82,7 @@ router.post("/auth/login", loginLimiter, asyncHandler(async (req, res) => {
   if (p && p.banned) throw httpError(403, "BANNED", p.bannedReason || "Account restricted");
   user = await promoteIfAdmin(user);
   prisma.sawtAljazairProfile.updateMany({ where: { userId: user.id }, data: { lastSeenAt: new Date() } }).catch(() => {});
-  res.json({ token: sign(user), user: { ...(await toUser(user, false, { self: true })), email: user.email, language: (p && p.language) || null } });
+  res.json({ token: sign(user, (p && p.tokenVersion) || 0), user: { ...(await toUser(user, false, { self: true })), email: user.email, language: (p && p.language) || null } });
 }));
 
 // ---- password reset by emailed 6-digit code ----
@@ -110,6 +110,7 @@ router.post("/auth/reset", forgotLimiter, asyncHandler(async (req, res) => {
   const code = str(req.body.code, 12);
   const password = String(req.body.password || "");
   if (password.length < 6 || password.length > 128) throw httpError(400, "WEAK_PASSWORD", "Password must be at least 6 characters");
+  if (!/^\d{6}$/.test(code)) throw httpError(400, "INVALID_CODE", "Invalid or expired code");
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   const reset = user ? await prisma.passwordReset.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" } }) : null;
   if (!user || !reset || reset.expiresAt < new Date() || reset.attempts >= 5) throw httpError(400, "INVALID_CODE", "Invalid or expired code");
@@ -119,6 +120,7 @@ router.post("/auth/reset", forgotLimiter, asyncHandler(async (req, res) => {
   }
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(password, 12) } });
   await prisma.passwordReset.deleteMany({ where: { userId: user.id } });
+  await bumpTokenVersion(user.id); // sign out every device that used the old password
   res.json({ ok: true });
 }));
 

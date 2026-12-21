@@ -15,7 +15,10 @@ IconData notifIcon(String type) {
     case 'like':
       return Icons.favorite_rounded;
     case 'comment':
+    case 'reply':
       return Icons.mode_comment_rounded;
+    case 'news':
+      return Icons.newspaper_rounded;
     case 'follow':
       return Icons.person_add_alt_1_rounded;
     case 'report_status':

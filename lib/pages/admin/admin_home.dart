@@ -10,6 +10,7 @@ import '../../widgets/common.dart';
 import '../posts.dart';
 import '../reports.dart';
 import 'admin_users.dart';
+import 'admin_content.dart';
 import 'admin_cover.dart';
 
 class AdminHome extends StatelessWidget {
@@ -25,6 +26,9 @@ class AdminHome extends StatelessWidget {
       ('adm_verification', Icons.verified_user_rounded, const _VerificationTab()),
       ('adm_flags', Icons.flag_rounded, const _FlagsTab()),
       ('adm_posts', Icons.dynamic_feed_rounded, const _AdminPosts()),
+      ('adm_comments', Icons.mode_comment_rounded, const AdminCommentsTab()),
+      ('adm_news', Icons.newspaper_rounded, const AdminNewsTab()),
+      ('adm_ads', Icons.campaign_outlined, const AdminAdsTab()),
       if (isAdmin) ('adm_cover', Icons.movie_filter_rounded, const AdminCoverTab()),
       if (isAdmin) ('adm_broadcast', Icons.campaign_rounded, const _BroadcastTab()),
       if (isAdmin) ('adm_settings', Icons.tune_rounded, const _SettingsTab()),
@@ -98,6 +102,11 @@ class _DashboardState extends State<_Dashboard> {
             _Kpi(Icons.dynamic_feed_rounded, context.tr('posts'), '${n('posts')}', '', const Color(0xFF6A1B9A)),
             _Kpi(Icons.flag_rounded, context.tr('adm_flags'), '${n('openFlags')}', '', kRed),
             _Kpi(Icons.verified_user_rounded, context.tr('adm_verification'), '${n('pendingVerifications')}', '', const Color(0xFF1E88E5)),
+            _Kpi(Icons.mode_comment_rounded, context.tr('adm_comments'), '${n('comments')}', '', const Color(0xFF00897B)),
+            _Kpi(Icons.newspaper_rounded, context.tr('adm_news'), '${n('news')}', '', const Color(0xFF3949AB)),
+            _Kpi(Icons.amp_stories_rounded, context.tr('adm_active_stories'), '${n('activeStories')}', '', const Color(0xFFD81B60)),
+            _Kpi(Icons.campaign_outlined, context.tr('adm_active_ads'), '${n('activeAds')}', '', const Color(0xFFF9A825)),
+            _Kpi(Icons.block_rounded, context.tr('adm_banned'), '${n('bannedUsers')}', '', const Color(0xFF546E7A)),
           ],
         ),
         SectionTitle(context.tr('reports_by_status')),
@@ -497,7 +506,8 @@ class _FlagsTabState extends State<_FlagsTab> {
                                       padding: const EdgeInsets.only(top: 8),
                                       child: Wrap(spacing: 8, runSpacing: 4, children: [
                                         if (type == 'POST') OutlinedButton(onPressed: () => _handle(f, 'RESOLVED', action: 'HIDE_TARGET'), child: Text(context.tr('hide'))),
-                                        if (type == 'POST' || type == 'COMMENT' || type == 'LOSTFOUND') OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: kRed), onPressed: () => _handle(f, 'RESOLVED', action: 'DELETE_TARGET'), child: Text(context.tr('delete'))),
+                                        if (type == 'NEWS') OutlinedButton(onPressed: () => _handle(f, 'RESOLVED', action: 'HIDE_TARGET'), child: Text(context.tr('adm_unpublish'))),
+                                        if (type == 'POST' || type == 'COMMENT' || type == 'LOSTFOUND' || type == 'STORY') OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: kRed), onPressed: () => _handle(f, 'RESOLVED', action: 'DELETE_TARGET'), child: Text(context.tr('delete'))),
                                         if (type == 'USER' || type == 'CONVERSATION') OutlinedButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AdminUserPage(userId: '${f['targetId']}'))), child: Text(context.tr('manage_user'))),
                                         FilledButton.tonal(onPressed: () => _handle(f, 'RESOLVED'), child: Text(context.tr('resolve'))),
                                         TextButton(onPressed: () => _handle(f, 'DISMISSED'), child: Text(context.tr('dismiss'))),

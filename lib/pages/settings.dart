@@ -7,7 +7,9 @@ import '../core/i18n.dart';
 import '../core/notifier.dart';
 import '../core/session.dart';
 import '../widgets/common.dart';
+import '../core/models.dart';
 import 'auth.dart';
+import 'profile.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -47,8 +49,23 @@ class _SettingsPageState extends State<SettingsPage> {
     nw.dispose();
     if (ok != true || !mounted) return;
     try {
-      await api.post('/me/password', {'currentPassword': c, 'newPassword': n});
+      final d = await api.post('/me/password', {'currentPassword': c, 'newPassword': n});
+      // The server revokes every older session; keep this device signed in.
+      if (d is Map && d['token'] is String) await Session.I.replaceToken(d['token'] as String);
       if (mounted) toast(context, context.tr('password_changed'));
+    } catch (e) {
+      if (mounted) toast(context, errMsg(e), error: true);
+    }
+  }
+
+  Future<void> _setMessagePrivacy(String v) async {
+    try {
+      final d = await api.multipart('PATCH', '/me/profile', fields: {'messagePrivacy': v});
+      final u = d is Map ? AppUser.maybe(d['user']) : null;
+      if (u != null) Session.I.updateUser(u);
+      if (!mounted) return;
+      setState(() {});
+      toast(context, context.tr('saved_changes'));
     } catch (e) {
       if (mounted) toast(context, errMsg(e), error: true);
     }
@@ -99,6 +116,26 @@ class _SettingsPageState extends State<SettingsPage> {
                 if (mounted) setState(() => _notifOn = ok);
                 if (!ok && mounted) toast(context, context.tr('notifications_denied'), error: true);
               },
+            ),
+            SectionTitle(context.tr('privacy')),
+            ListTile(
+              leading: const Icon(Icons.forum_rounded),
+              title: Text(context.tr('who_can_message')),
+              subtitle: Text(context.tr('msg_privacy_${(Session.I.user?.messagePrivacy ?? 'EVERYONE').toLowerCase()}')),
+              trailing: PopupMenuButton<String>(
+                icon: const Icon(Icons.expand_more_rounded),
+                onSelected: _setMessagePrivacy,
+                itemBuilder: (_) => [
+                  for (final v in const ['EVERYONE', 'FOLLOWING', 'NOBODY'])
+                    CheckedPopupMenuItem(value: v, checked: Session.I.user?.messagePrivacy == v, child: Text(context.tr('msg_privacy_${v.toLowerCase()}'))),
+                ],
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.block_rounded),
+              title: Text(context.tr('blocked_users')),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BlockedUsersPage())),
             ),
             SectionTitle(context.tr('account')),
             ListTile(leading: const Icon(Icons.lock_reset_rounded), title: Text(context.tr('change_password')), onTap: _password),

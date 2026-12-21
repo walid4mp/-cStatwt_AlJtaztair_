@@ -2,6 +2,8 @@
 const T = {
   ar: {
     like: (v) => ["إعجاب جديد", `${v.name} أُعجب بمنشورك`],
+    reply: (v) => ["رد جديد", `${v.name} ردّ على تعليقك: ${v.text}`],
+    news_breaking: (v) => ["عاجل", v.title],
     comment: (v) => ["تعليق جديد", `${v.name} علّق على منشورك: ${v.text}`],
     follow: (v) => ["متابع جديد", `${v.name} بدأ بمتابعتك`],
     message: (v) => [v.name, v.text],
@@ -19,6 +21,8 @@ const T = {
   },
   fr: {
     like: (v) => ["Nouveau j’aime", `${v.name} a aimé votre publication`],
+    reply: (v) => ["Nouvelle réponse", `${v.name} a répondu à votre commentaire : ${v.text}`],
+    news_breaking: (v) => ["Urgent", v.title],
     comment: (v) => ["Nouveau commentaire", `${v.name} a commenté : ${v.text}`],
     follow: (v) => ["Nouvel abonné", `${v.name} s’est abonné à votre profil`],
     message: (v) => [v.name, v.text],
@@ -36,6 +40,8 @@ const T = {
   },
   en: {
     like: (v) => ["New like", `${v.name} liked your post`],
+    reply: (v) => ["New reply", `${v.name} replied to your comment: ${v.text}`],
+    news_breaking: (v) => ["Breaking", v.title],
     comment: (v) => ["New comment", `${v.name} commented: ${v.text}`],
     follow: (v) => ["New follower", `${v.name} started following you`],
     message: (v) => [v.name, v.text],
