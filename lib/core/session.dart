@@ -143,6 +143,13 @@ class Session extends ChangeNotifier {
     unawaitedSafe(LocalNotifier.requestPermission());
   }
 
+  /// Swap in a freshly issued token (e.g. after a password change revokes the
+  /// old one) and reconnect realtime with it.
+  Future<void> replaceToken(String token) async {
+    await api.saveToken(token);
+    connectSocket();
+  }
+
   Future<void> logout() async {
     disconnectSocket();
     try {

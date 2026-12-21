@@ -29,6 +29,16 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         initialPayload = intent?.getStringExtra("payload")
         createChannel()
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dz.sawtaljazair.app/system").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "share" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    val subject = call.argument<String>("subject")
+                    result.success(share(text, subject))
+                }
+                else -> result.notImplemented()
+            }
+        }
         val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         methodChannel = ch
         ch.setMethodCallHandler { call, result ->
@@ -60,6 +70,20 @@ class MainActivity : FlutterActivity() {
         setIntent(intent)
         val payload = intent.getStringExtra("payload")
         if (payload != null) methodChannel?.invokeMethod("onTap", payload)
+    }
+
+    private fun share(text: String, subject: String?): Boolean {
+        return try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+                if (subject != null) putExtra(Intent.EXTRA_SUBJECT, subject)
+            }
+            startActivity(Intent.createChooser(send, null))
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     private fun createChannel() {

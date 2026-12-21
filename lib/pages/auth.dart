@@ -17,7 +17,7 @@ class WelcomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Stack(children: [
-        Positioned.fill(child: Image.asset('assets/branding/app_poster.png', fit: BoxFit.cover)),
+        Positioned.fill(child: Image.asset('assets/branding/app_poster.png', fit: BoxFit.cover, cacheWidth: 1080)),
         Positioned.fill(
           child: Container(
             decoration: BoxDecoration(
@@ -30,9 +30,14 @@ class WelcomePage extends StatelessWidget {
           ),
         ),
         SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 700),
+            curve: Curves.easeOutCubic,
+            builder: (context, t, child) => Opacity(opacity: t, child: Transform.translate(offset: Offset(0, 24 * (1 - t)), child: child)),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: ListenableBuilder(
@@ -59,7 +64,8 @@ class WelcomePage extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               Text(context.tr('disclaimer'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, fontSize: 12)),
-            ]),
+              ]),
+            ),
           ),
         ),
       ]),
@@ -134,7 +140,7 @@ class _AuthPageState extends State<AuthPage> {
           child: ListView(padding: const EdgeInsets.all(20), children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(24),
-              child: SizedBox(height: 130, child: Image.asset('assets/branding/app_poster.png', fit: BoxFit.cover)),
+              child: SizedBox(height: 130, child: Image.asset('assets/branding/app_poster.png', fit: BoxFit.cover, cacheWidth: 1080)),
             ),
             const SizedBox(height: 20),
             if (closed)

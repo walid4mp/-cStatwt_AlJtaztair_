@@ -4,6 +4,7 @@ import '../core/session.dart';
 import 'admin/admin_home.dart';
 import 'chat.dart';
 import 'lostfound.dart';
+import 'news.dart';
 import 'notifications.dart';
 import 'posts.dart';
 import 'profile.dart';
@@ -23,8 +24,13 @@ void openTarget(String type, Map<String, dynamic> data) {
       break;
     case 'like':
     case 'comment':
+    case 'reply':
       final id = s('postId');
       page = id == null ? const NotificationsPage() : PostDetailPage(postId: id);
+      break;
+    case 'news':
+      final id = s('newsId');
+      page = id == null ? const NotificationsPage() : NewsDetailPage(articleId: id);
       break;
     case 'follow':
       final id = s('userId');

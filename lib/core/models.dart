@@ -31,6 +31,7 @@ class AppUser {
   final bool showPhone;
   final bool showWilaya;
   final bool showBioInSearch;
+  final String messagePrivacy; // EVERYONE | FOLLOWING | NOBODY
 
   const AppUser({
     required this.id,
@@ -55,6 +56,7 @@ class AppUser {
     this.showPhone = true,
     this.showWilaya = true,
     this.showBioInSearch = true,
+    this.messagePrivacy = 'EVERYONE',
   });
 
   bool get isStaff => role == 'ADMIN' || role == 'MODERATOR';
@@ -83,6 +85,7 @@ class AppUser {
         showPhone: !(j['privacy'] is Map && j['privacy']['showPhone'] == false),
         showWilaya: !(j['privacy'] is Map && j['privacy']['showWilaya'] == false),
         showBioInSearch: !(j['privacy'] is Map && j['privacy']['showBioInSearch'] == false),
+        messagePrivacy: (j['privacy'] is Map ? _s(j['privacy']['messagePrivacy']) : null) ?? 'EVERYONE',
       );
 
   static AppUser? maybe(dynamic v) => v is Map ? AppUser.fromJson(Map<String, dynamic>.from(v)) : null;
@@ -90,9 +93,9 @@ class AppUser {
 
 class Post {
   final String id;
-  final String title;
-  final String body;
-  final String? wilaya;
+  String title;
+  String body;
+  String? wilaya;
   final String? city;
   final double? lat;
   final double? lon;
@@ -100,6 +103,7 @@ class Post {
   final String? mediaType;
   final bool hidden;
   final DateTime? createdAt;
+  DateTime? editedAt;
   final AppUser? author;
   int likesCount;
   int commentsCount;
@@ -119,6 +123,7 @@ class Post {
     this.mediaType,
     this.hidden = false,
     this.createdAt,
+    this.editedAt,
     this.author,
     this.likesCount = 0,
     this.commentsCount = 0,
@@ -139,6 +144,7 @@ class Post {
         mediaType: _s(j['mediaType']),
         hidden: j['hidden'] == true,
         createdAt: _dt(j['createdAt']),
+        editedAt: _dt(j['editedAt']),
         author: AppUser.maybe(j['author']),
         likesCount: _i(j['likesCount']),
         commentsCount: _i(j['commentsCount']),
@@ -150,15 +156,19 @@ class Post {
 
 class Comment {
   final String id;
-  final String body;
+  String body;
+  final String? parentId;
   final DateTime? createdAt;
+  DateTime? editedAt;
   final AppUser? user;
   final bool mine;
-  Comment({required this.id, required this.body, this.createdAt, this.user, this.mine = false});
+  Comment({required this.id, required this.body, this.parentId, this.createdAt, this.editedAt, this.user, this.mine = false});
   factory Comment.fromJson(Map<String, dynamic> j) => Comment(
         id: _s(j['id']) ?? '',
         body: _s(j['body']) ?? '',
+        parentId: _s(j['parentId']),
         createdAt: _dt(j['createdAt']),
+        editedAt: _dt(j['editedAt']),
         user: AppUser.maybe(j['user']),
         mine: j['mine'] == true,
       );
@@ -431,3 +441,134 @@ List<Map<String, dynamic>> asMapList(dynamic v) {
   if (v is! List) return <Map<String, dynamic>>[];
   return v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
 }
+
+class Story {
+  final String id;
+  final String authorId;
+  final String mediaUrl;
+  final String mediaType;
+  final String? caption;
+  final DateTime? createdAt;
+  final DateTime? expiresAt;
+  bool viewed;
+  final int? viewsCount;
+  final bool mine;
+
+  Story({
+    required this.id,
+    required this.authorId,
+    required this.mediaUrl,
+    this.mediaType = 'IMAGE',
+    this.caption,
+    this.createdAt,
+    this.expiresAt,
+    this.viewed = false,
+    this.viewsCount,
+    this.mine = false,
+  });
+
+  bool get isVideo => mediaType == 'VIDEO';
+
+  factory Story.fromJson(Map<String, dynamic> j) => Story(
+        id: _s(j['id']) ?? '',
+        authorId: _s(j['authorId']) ?? '',
+        mediaUrl: _s(j['mediaUrl']) ?? '',
+        mediaType: _s(j['mediaType']) ?? 'IMAGE',
+        caption: _s(j['caption']),
+        createdAt: _dt(j['createdAt']),
+        expiresAt: _dt(j['expiresAt']),
+        viewed: j['viewed'] == true,
+        viewsCount: j['viewsCount'] is num ? (j['viewsCount'] as num).toInt() : null,
+        mine: j['mine'] == true,
+      );
+}
+
+class StoryGroup {
+  final AppUser user;
+  final List<Story> stories;
+  StoryGroup(this.user, this.stories);
+
+  bool get allViewed => stories.every((s) => s.viewed || s.mine);
+
+  static StoryGroup? maybe(Map<String, dynamic> j) {
+    final u = AppUser.maybe(j['user']);
+    if (u == null) return null;
+    final list = asMapList(j['stories']).map(Story.fromJson).where((s) => s.mediaUrl.isNotEmpty).toList();
+    if (list.isEmpty) return null;
+    return StoryGroup(u, list);
+  }
+}
+
+class NewsArticle {
+  final String id;
+  final String title;
+  final String? summary;
+  final String body;
+  final String category;
+  final String? wilaya;
+  final String sourceName;
+  final String? sourceUrl;
+  final String? imageUrl;
+  final String? videoUrl;
+  final bool breaking;
+  final bool published;
+  final DateTime? publishedAt;
+  final int views;
+  bool savedByMe;
+
+  NewsArticle({
+    required this.id,
+    required this.title,
+    this.summary,
+    this.body = '',
+    this.category = 'NATIONAL',
+    this.wilaya,
+    this.sourceName = '',
+    this.sourceUrl,
+    this.imageUrl,
+    this.videoUrl,
+    this.breaking = false,
+    this.published = true,
+    this.publishedAt,
+    this.views = 0,
+    this.savedByMe = false,
+  });
+
+  factory NewsArticle.fromJson(Map<String, dynamic> j) => NewsArticle(
+        id: _s(j['id']) ?? '',
+        title: _s(j['title']) ?? '',
+        summary: _s(j['summary']),
+        body: _s(j['body']) ?? '',
+        category: _s(j['category']) ?? 'NATIONAL',
+        wilaya: _s(j['wilaya']),
+        sourceName: _s(j['sourceName']) ?? '',
+        sourceUrl: _s(j['sourceUrl']),
+        imageUrl: _s(j['imageUrl']),
+        videoUrl: _s(j['videoUrl']),
+        breaking: j['breaking'] == true,
+        published: j['published'] != false,
+        publishedAt: _dt(j['publishedAt']),
+        views: _i(j['views']),
+        savedByMe: j['savedByMe'] == true,
+      );
+}
+
+class SponsoredAd {
+  final String id;
+  final String title;
+  final String? body;
+  final String? imageUrl;
+  final String? linkUrl;
+  final String? advertiser;
+  const SponsoredAd({required this.id, required this.title, this.body, this.imageUrl, this.linkUrl, this.advertiser});
+  factory SponsoredAd.fromJson(Map<String, dynamic> j) => SponsoredAd(
+        id: _s(j['id']) ?? '',
+        title: _s(j['title']) ?? '',
+        body: _s(j['body']),
+        imageUrl: _s(j['imageUrl']),
+        linkUrl: _s(j['linkUrl']),
+        advertiser: _s(j['advertiser']),
+      );
+}
+
+const List<String> kNewsCategories = ['NATIONAL', 'WILAYA', 'INTERNATIONAL', 'POLITICS', 'ECONOMY', 'SPORTS', 'CULTURE', 'TECH', 'HEALTH'];

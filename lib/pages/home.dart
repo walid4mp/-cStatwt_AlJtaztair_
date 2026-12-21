@@ -3,10 +3,14 @@ import 'package:flutter/material.dart';
 import '../core/config.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
+import '../core/theme.dart';
 import '../widgets/header.dart';
 import 'lostfound.dart';
+import 'news.dart';
 import 'posts.dart';
 import 'reports.dart';
+import 'stories.dart';
+import 'videos.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -14,12 +18,34 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
-  int _tab = 0; // 0 posts, 1 following, 2 latest reports
+class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 4, vsync: this);
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<void> _push(Widget page) async {
+    final r = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => page));
+    if (r == true) bumpContent();
+  }
+
+  Widget _quickActions() => SizedBox(
+        height: 46,
+        child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+          _Quick(icon: Icons.add_alert_rounded, color: kRed, label: context.tr('new_report'), onTap: () => _push(const CreateReportPage())),
+          _Quick(icon: Icons.edit_note_rounded, color: kGreen, label: context.tr('new_post'), onTap: () => _push(const CreatePostPage())),
+          _Quick(icon: Icons.play_circle_fill_rounded, color: const Color(0xFF7B1FA2), label: context.tr('videos'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VideosPage()))),
+          _Quick(icon: Icons.manage_search_rounded, color: const Color(0xFF00838F), label: context.tr('lost_found'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LostFoundPage()))),
+          _Quick(icon: Icons.bookmark_rounded, color: const Color(0xFFEF6C00), label: context.tr('saved_posts'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SavedPostsPage()))),
+        ]),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final feedHeader = Column(mainAxisSize: MainAxisSize.min, children: [const StoriesBar(), _quickActions(), const SizedBox(height: 8)]);
     return Column(children: [
       TopHeader(title: context.tr('app_name'), subtitle: context.tr('tagline_short')),
       ListenableBuilder(
@@ -31,52 +57,57 @@ class _HomePageState extends State<HomePage> {
           return Container(
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(16), border: Border.all(color: color.withValues(alpha: 0.4))),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(AppTokens.radiusM), border: Border.all(color: color.withValues(alpha: 0.35))),
             child: Row(children: [
               Icon(Icons.campaign_rounded, color: color),
               const SizedBox(width: 10),
-              Expanded(child: Text(s.announcement, style: const TextStyle(fontWeight: FontWeight.w700, height: 1.35))),
+              Expanded(child: Text(s.announcement, style: const TextStyle(fontWeight: FontWeight.w700, height: 1.4))),
             ]),
           );
         },
       ),
       SizedBox(
-        height: 92,
-        child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), children: [
-          _Quick(icon: Icons.add_alert_rounded, color: kRed, label: context.tr('new_report'), onTap: () => _push(const CreateReportPage())),
-          _Quick(icon: Icons.edit_note_rounded, color: kGreen, label: context.tr('new_post'), onTap: () => _push(const CreatePostPage())),
-          _Quick(icon: Icons.manage_search_rounded, color: const Color(0xFF00838F), label: context.tr('lost_found'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LostFoundPage()))),
-          _Quick(icon: Icons.bookmark_rounded, color: const Color(0xFF6A1B9A), label: context.tr('saved_posts'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SavedPostsPage()))),
-        ]),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-        child: SegmentedButton<int>(
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment(value: 0, label: Text(context.tr('tab_posts')), icon: const Icon(Icons.dynamic_feed_rounded, size: 18)),
-            ButtonSegment(value: 1, label: Text(context.tr('tab_following')), icon: const Icon(Icons.group_rounded, size: 18)),
-            ButtonSegment(value: 2, label: Text(context.tr('tab_reports')), icon: const Icon(Icons.fact_check_rounded, size: 18)),
+        height: 44,
+        child: TabBar(
+          controller: _tabs,
+          isScrollable: true,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          labelPadding: const EdgeInsets.symmetric(horizontal: 18),
+          tabs: [
+            Tab(text: context.tr('tab_for_you')),
+            Tab(text: context.tr('tab_following')),
+            Tab(text: context.tr('tab_news')),
+            Tab(text: context.tr('tab_reports')),
           ],
-          selected: {_tab},
-          onSelectionChanged: (v) => setState(() => _tab = v.first),
-          style: ButtonStyle(
-            visualDensity: VisualDensity.compact,
-            backgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? kGreen.withValues(alpha: 0.18) : cs.surface),
-          ),
         ),
       ),
+      const SizedBox(height: 6),
       Expanded(
-        child: _tab == 2
-            ? const ReportsList(key: ValueKey('home_reports'))
-            : PostsFeed(key: ValueKey('home_posts_$_tab'), scope: _tab == 1 ? 'following' : 'all'),
+        child: TabBarView(controller: _tabs, children: [
+          _KeepAlive(child: PostsFeed(key: const ValueKey('home_all'), scope: 'all', header: feedHeader, showAds: true)),
+          _KeepAlive(child: PostsFeed(key: const ValueKey('home_following'), scope: 'following', header: const StoriesBar())),
+          const _KeepAlive(child: NewsFeed()),
+          const _KeepAlive(child: ReportsList(key: ValueKey('home_reports'))),
+        ]),
       ),
     ]);
   }
+}
 
-  Future<void> _push(Widget page) async {
-    final r = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => page));
-    if (r == true) bumpContent();
+class _KeepAlive extends StatefulWidget {
+  final Widget child;
+  const _KeepAlive({required this.child});
+  @override
+  State<_KeepAlive> createState() => _KeepAliveState();
+}
+
+class _KeepAliveState extends State<_KeepAlive> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 
@@ -89,20 +120,27 @@ class _Quick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Container(
-          width: 92,
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-          decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(18)),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, color: color, size: 28),
-            const SizedBox(height: 6),
-            Text(label, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: color)),
-          ]),
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: Material(
+        color: cs.surface,
+        shape: StadiumBorder(side: BorderSide(color: cs.outlineVariant)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(10, 6, 14, 6),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(color: color.withValues(alpha: 0.13), shape: BoxShape.circle),
+                child: Icon(icon, color: color, size: 18),
+              ),
+              const SizedBox(width: 8),
+              Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+            ]),
+          ),
         ),
       ),
     );

@@ -4,3 +4,6 @@ build/
 backend/node_modules/
 backend/.env
 backend/uploads/
+.flutter-plugins-dependencies
+android/local.properties
+android/app/src/main/java/io/flutter/plugins/
