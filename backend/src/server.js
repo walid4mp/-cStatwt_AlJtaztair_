@@ -56,7 +56,7 @@ app.get("/version", (_req, res) => res.json({ ok: true, service: "Sawt Aljazair 
 
 // ---- maintenance mode (staff and auth endpoints stay available) ----
 app.use(asyncHandler(async (req, res, next) => {
-  const exempt = ["/health", "/version", "/settings/public", "/auth/login", "/panel"];
+  const exempt = ["/health", "/version", "/settings/public", "/auth/login", "/panel", "/media"];
   if (exempt.some((p) => req.path === p || req.path.startsWith(`${p}/`)) || req.path.startsWith("/admin")) return next();
   if (!settings.isTrue(await settings.get("maintenance"))) return next();
   try {
@@ -66,6 +66,9 @@ app.use(asyncHandler(async (req, res, next) => {
   } catch { /* fall through */ }
   return res.status(503).json({ code: "MAINTENANCE", error: "The service is under maintenance" });
 }));
+
+// ---- public share previews (no auth) ----
+app.use(require("./routes/share"));
 
 // ---- routes ----
 app.use(require("./routes/auth"));
@@ -78,20 +81,29 @@ app.use(require("./routes/verification"));
 app.use(require("./routes/chat"));
 app.use(require("./routes/notifications"));
 app.use(require("./routes/cover"));
+app.use(require("./routes/stories"));
+app.use(require("./routes/news"));
+app.use(require("./routes/ads"));
 app.use(require("./routes/admin"));
 
 app.use((_req, res) => res.status(404).json({ code: "NOT_FOUND", error: "Route not found" }));
 app.use((err, _req, res, next) => {
   if (res.headersSent) return next(err);
   let status = Number(err.status || err.statusCode || 500);
+  let override = null;
   let code = err.code && typeof err.code === "string" && /^[A-Z_]+$/.test(err.code) ? err.code : undefined;
   if (err.code === "LIMIT_FILE_SIZE") { status = 413; code = "FILE_TOO_LARGE"; }
   else if (err.code === "LIMIT_FILE_COUNT" || err.code === "LIMIT_UNEXPECTED_FILE") { status = 400; code = "TOO_MANY_FILES"; }
   else if (err.type === "entity.parse.failed") { status = 400; code = "BAD_JSON"; }
   else if (err.type === "entity.too.large") { status = 413; code = "PAYLOAD_TOO_LARGE"; }
+  // Prisma known request errors -> meaningful HTTP answers instead of 500s.
+  else if (err.code === "P2025") { status = 404; code = "NOT_FOUND"; override = "Not found"; }
+  else if (err.code === "P2002") { status = 409; code = "ALREADY_EXISTS"; override = "Already exists"; }
+  else if (err.code === "P2003") { status = 400; code = "INVALID_REFERENCE"; override = "Invalid reference"; }
+  else if (err.code === "P2023" || err.name === "PrismaClientValidationError") { status = 400; code = "BAD_REQUEST"; override = "Invalid request"; }
   if (!(status >= 400 && status < 600)) status = 500;
   if (status >= 500) console.error(err);
-  const message = status < 500 ? String(err.message || "Invalid request") : (cfg.isProduction ? "Internal server error" : String(err.message || err));
+  const message = override || (status < 500 ? String(err.message || "Invalid request") : (cfg.isProduction ? "Internal server error" : String(err.message || err)));
   res.status(status).json({ code: code || (status >= 500 ? "SERVER_ERROR" : "BAD_REQUEST"), error: message });
 });
 
@@ -103,7 +115,7 @@ io.use(async (socket, next) => {
     const token = socket.handshake.auth && socket.handshake.auth.token;
     const payload = verifySocketToken(token);
     const u = await loadAuthUser(payload.id);
-    if (!u || u.banned) return next(new Error("Unauthorized"));
+    if (!u || u.banned || (payload.tv || 0) !== (u.tokenVersion || 0)) return next(new Error("Unauthorized"));
     socket.user = { id: u.id, role: u.role, username: u.username };
     next();
   } catch { next(new Error("Unauthorized")); }
@@ -165,7 +177,8 @@ async function startupTasks() {
   });
 }
 
-prisma.$connect()
+function start() {
+  return prisma.$connect()
   .then(async () => {
     try { await startupTasks(); } catch (e) { console.error("Startup tasks failed (server will still start):", e.message); }
     server.listen(cfg.PORT, () => {
@@ -173,3 +186,7 @@ prisma.$connect()
     });
   })
   .catch((err) => { console.error("Database connection failed:", err); process.exit(1); });
+}
+
+if (require.main === module) start();
+module.exports = { app, server, io, start };

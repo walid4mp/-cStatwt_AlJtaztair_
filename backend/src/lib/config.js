@@ -14,7 +14,7 @@ if (!JWT_SECRET) {
 const list = (v) => String(v || "").split(",").map((x) => x.trim()).filter(Boolean);
 
 module.exports = {
-  API_VERSION: "2.0.0",
+  API_VERSION: "2.2.0",
   isProduction,
   JWT_SECRET,
   PORT: Number(process.env.PORT || 4000),

@@ -41,7 +41,8 @@ function shape(u, p, admin = false, opts = {}) {
     privacy: {
       showPhone: !(p && p.showPhone === false),
       showWilaya: !(p && p.showWilaya === false),
-      showBioInSearch: !(p && p.showBioInSearch === false)
+      showBioInSearch: !(p && p.showBioInSearch === false),
+      messagePrivacy: (p && p.messagePrivacy) || "EVERYONE"
     },
     role: u.role,
     isVerified: !!u.isVerified,

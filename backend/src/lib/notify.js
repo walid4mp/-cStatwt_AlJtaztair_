@@ -91,4 +91,29 @@ async function notifyStaff(kind, vars = {}, data = {}) {
   }
 }
 
-module.exports = { setIO, getIO, notify, notifyStaff, sendPush, emitUser, getFcm };
+/**
+ * Store + emit + push the same notification to many users (broadcasts, breaking news).
+ * Returns the number of recipients.
+ */
+async function notifyMany(ids, { type, title, body, data = {} }) {
+  ids = [...new Set(ids)];
+  for (let i = 0; i < ids.length; i += 1000) {
+    await prisma.notification.createMany({
+      data: ids.slice(i, i + 1000).map((userId) => ({ userId, type, title, body, data }))
+    });
+  }
+  if (io && ids.length) {
+    const payload = { id: null, type, title, body, read: false, data, createdAt: new Date().toISOString() };
+    for (let i = 0; i < ids.length; i += 500) io.to(ids.slice(i, i + 500).map((id) => `user:${id}`)).emit("notification:new", payload);
+  }
+  sendPush(ids, { title, body, data: { type, ...data } });
+  return ids.length;
+}
+
+/** All accounts that are not banned. */
+async function activeUserIds() {
+  const banned = new Set((await prisma.sawtAljazairProfile.findMany({ where: { banned: true }, select: { userId: true } })).map((p) => p.userId));
+  return (await prisma.user.findMany({ select: { id: true } })).map((u) => u.id).filter((id) => !banned.has(id));
+}
+
+module.exports = { notifyMany, activeUserIds, setIO, getIO, notify, notifyStaff, sendPush, emitUser, getFcm };
