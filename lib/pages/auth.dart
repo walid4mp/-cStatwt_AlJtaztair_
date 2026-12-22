@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/api.dart';
@@ -89,9 +91,13 @@ class _AuthPageState extends State<AuthPage> {
   String? _wilaya;
   bool _busy = false;
   bool _hide = true;
+  bool _slow = false;
+  String? _error;
+  Timer? _slowTimer;
 
   @override
   void dispose() {
+    _slowTimer?.cancel();
     _email.dispose();
     _password.dispose();
     _username.dispose();
@@ -101,7 +107,9 @@ class _AuthPageState extends State<AuthPage> {
 
   Future<void> _submit() async {
     if (!(_form.currentState?.validate() ?? false)) return;
-    setState(() => _busy = true);
+    setState(() { _busy = true; _slow = false; _error = null; });
+    // A sleeping server can take up to a minute to answer the first request.
+    _slowTimer = Timer(const Duration(seconds: 5), () { if (mounted) setState(() => _slow = true); });
     try {
       final body = <String, dynamic>{'email': _email.text.trim(), 'password': _password.text};
       if (widget.register) {
@@ -112,17 +120,44 @@ class _AuthPageState extends State<AuthPage> {
           'language': Session.I.lang,
         });
       }
-      final d = await api.post(widget.register ? '/auth/register' : '/auth/login', body);
+      final d = await api.post(widget.register ? '/auth/register' : '/auth/login', body, const Duration(seconds: 90));
       final map = Map<String, dynamic>.from(d as Map);
       final user = AppUser.fromJson(Map<String, dynamic>.from(map['user'] as Map));
       await Session.I.login(map['token'].toString(), user);
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const Shell()), (r) => false);
     } catch (e) {
-      if (mounted) toast(context, errMsg(e), error: true);
+      if (mounted) {
+        setState(() => _error = errMsg(e));
+        toast(context, errMsg(e), error: true);
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      _slowTimer?.cancel();
+      if (mounted) setState(() { _busy = false; _slow = false; });
     }
+  }
+
+  /// Status under the submit button: a wake-up notice while waiting, and the
+  /// real reason after a failure (with the server address it tried).
+  Widget _status(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    if (_busy && _slow) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Text(context.tr('server_waking'), textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+      );
+    }
+    if (_error == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: cs.errorContainer, borderRadius: BorderRadius.circular(12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(_error!, style: TextStyle(color: cs.onErrorContainer, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        Text('${context.tr('server_label')}: ${Uri.parse(Api.base).host}', textDirection: TextDirection.ltr, style: TextStyle(color: cs.onErrorContainer, fontSize: 11.5)),
+      ]),
+    );
   }
 
   @override
@@ -221,6 +256,7 @@ class _AuthPageState extends State<AuthPage> {
               ),
             const SizedBox(height: 18),
             BusyButton(busy: _busy, onPressed: closed ? null : _submit, label: context.tr(reg ? 'create_account' : 'login'), icon: reg ? Icons.person_add_alt_1_rounded : Icons.login_rounded),
+            _status(context),
             const SizedBox(height: 12),
             Center(
               child: TextButton(
