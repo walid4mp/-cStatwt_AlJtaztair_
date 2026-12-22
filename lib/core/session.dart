@@ -65,6 +65,8 @@ class Session extends ChangeNotifier {
       onSessionLost?.call(reason);
     };
     await LocalNotifier.init();
+    // Start waking the (possibly sleeping) server as soon as the app opens.
+    unawaitedSafe(api.wakeUp());
     unawaitedSafe(refreshSettings());
     if (loggedIn) {
       try {

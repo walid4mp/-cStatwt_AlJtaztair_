@@ -70,10 +70,41 @@ test("auth: validation, duplicates, wrong password, unauthenticated access", asy
   assert.equal((await call("POST", "/auth/register", { body: { username: "x", email: "bad", password: "1" } })).status, 400);
   const dup = await call("POST", "/auth/register", { body: { username: A.username, email: `other_${RUN}@t.local`, password: "secret123" } });
   assert.equal(dup.status, 409);
+  assert.equal(dup.data.code, "USERNAME_TAKEN");
+  const dupMail = await call("POST", "/auth/register", { body: { username: `other_${RUN}`, email: A.email.toUpperCase(), password: "secret123" } });
+  assert.equal(dupMail.status, 409);
+  assert.equal(dupMail.data.code, "EMAIL_TAKEN", "email clash is detected case-insensitively");
   assert.equal((await call("POST", "/auth/login", { body: { email: A.email, password: "nope" } })).data.code, "INVALID_CREDENTIALS");
   assert.equal((await call("POST", "/auth/login", { body: { email: A.username, password: A.password } })).status, 200, "login by username");
   assert.equal((await call("GET", "/me")).status, 401);
   assert.equal((await call("GET", "/me", { token: "garbage" })).data.code, "INVALID_TOKEN");
+});
+
+test("sign-up flow: stored in DB, hashed password, login, logout, session restore", async () => {
+  const u = { username: `flow_${RUN}`, email: `flow_${RUN}@test.local`, password: "flowpass1", name: "Flow User", wilaya: "قسنطينة", language: "fr" };
+  const reg = await call("POST", "/auth/register", { body: u });
+  assert.equal(reg.status, 201, JSON.stringify(reg.data));
+  assert.ok(reg.data.token);
+  // persisted with the submitted values, password never stored in clear
+  const row = await prisma.user.findUnique({ where: { email: u.email } });
+  assert.ok(row, "user row exists");
+  assert.equal(row.username, u.username);
+  assert.equal(row.displayName, u.name);
+  assert.notEqual(row.passwordHash, u.password);
+  assert.match(row.passwordHash, /^\$2[aby]\$12\$/, "bcrypt hash");
+  const prof = await prisma.sawtAljazairProfile.findUnique({ where: { userId: row.id } });
+  assert.equal(prof.wilaya, u.wilaya);
+  assert.equal(prof.language, "fr");
+  // "logout" is client-side (token dropped); a fresh login must work
+  const login = await call("POST", "/auth/login", { body: { email: u.email, password: u.password } });
+  assert.equal(login.status, 200);
+  assert.equal(login.data.user.id, row.id);
+  // reopening the app = calling /me with the stored token
+  const me = await call("GET", "/me", { token: login.data.token });
+  assert.equal(me.status, 200);
+  assert.equal(me.data.user.username, u.username);
+  assert.equal((await call("POST", "/auth/login", { body: { email: u.email, password: "wrongpass" } })).status, 401);
+  assert.equal((await call("POST", "/auth/login", { body: { email: `nobody_${RUN}@test.local`, password: "x123456" } })).data.code, "INVALID_CREDENTIALS");
 });
 
 test("password change accepts app field names and revokes old sessions", async () => {

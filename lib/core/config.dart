@@ -7,7 +7,9 @@ const kInk = Color(0xFF10251A);
 
 class AppConfig {
   static const String _api = String.fromEnvironment('API_URL');
-  static const String productionBase = 'https://cstatwt-aljtaztair.onrender.com';
+  /// The live Render web service (srv-dckpmkmk1f9s73abt5n0). The old
+  /// cstatwt-aljtaztair.onrender.com service no longer exists.
+  static const String productionBase = 'https://cstatwt-aljtaztair-1hke.onrender.com';
   static const String appVersion = '2.2.0';
   static const String tileStreet = String.fromEnvironment(
     'MAP_TILE_URL',

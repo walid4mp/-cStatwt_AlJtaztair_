@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sawt_aljazair/core/api.dart';
+import 'package:sawt_aljazair/core/config.dart';
 import 'package:sawt_aljazair/core/i18n.dart';
 import 'package:sawt_aljazair/core/i18n_strings.dart';
 import 'package:sawt_aljazair/core/models.dart';
@@ -49,7 +50,7 @@ void main() {
       for (final v in const ['everyone', 'following', 'nobody']) 'msg_privacy_$v',
       for (final p in const ['feed', 'news', 'banner']) 'adm_placement_$p',
       for (final t in const ['POST', 'COMMENT', 'REPORT', 'USER', 'LOSTFOUND', 'STORY', 'NEWS']) 'target_$t',
-      for (final c in const ['SESSION_REVOKED', 'BLOCKED', 'MESSAGES_DISABLED', 'MESSAGES_FOLLOWING_ONLY', 'SOURCE_REQUIRED', 'INVALID_URL']) 'err_$c',
+      for (final c in const ['SESSION_REVOKED', 'BLOCKED', 'MESSAGES_DISABLED', 'MESSAGES_FOLLOWING_ONLY', 'SOURCE_REQUIRED', 'INVALID_URL', 'NO_INTERNET', 'SERVER_UNREACHABLE', 'SERVER_NOT_FOUND', 'SERVER_UNAVAILABLE', 'TIMEOUT', 'TLS_FAILED', 'DB_UNAVAILABLE', 'INVALID_CREDENTIALS', 'EMAIL_TAKEN', 'USERNAME_TAKEN', 'ALREADY_EXISTS']) 'err_$c',
     ];
     for (final lang in const ['ar', 'fr', 'en']) {
       final missing = dynamicKeys.where((k) => !kStrings[lang]!.containsKey(k)).toList();
@@ -65,6 +66,10 @@ void main() {
         expect(got, ph, reason: '$lang/$key');
       }
     }
+  });
+
+  test('the app targets the live Render service by default', () {
+    expect(AppConfig.apiBase, 'https://cstatwt-aljtaztair-1hke.onrender.com');
   });
 
   test('server error codes map to the current language', () {

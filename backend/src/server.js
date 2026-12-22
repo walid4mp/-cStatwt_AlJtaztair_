@@ -101,6 +101,10 @@ app.use((err, _req, res, next) => {
   else if (err.code === "P2002") { status = 409; code = "ALREADY_EXISTS"; override = "Already exists"; }
   else if (err.code === "P2003") { status = 400; code = "INVALID_REFERENCE"; override = "Invalid reference"; }
   else if (err.code === "P2023" || err.name === "PrismaClientValidationError") { status = 400; code = "BAD_REQUEST"; override = "Invalid request"; }
+  // Database unreachable / pool exhausted -> say so instead of a generic 500.
+  else if (["P1001", "P1002", "P1008", "P1017", "P2024"].includes(err.code) || err.name === "PrismaClientInitializationError" || err.name === "PrismaClientRustPanicError") {
+    status = 503; code = "DB_UNAVAILABLE"; override = "Database unavailable";
+  }
   if (!(status >= 400 && status < 600)) status = 500;
   if (status >= 500) console.error(err);
   const message = override || (status < 500 ? String(err.message || "Invalid request") : (cfg.isProduction ? "Internal server error" : String(err.message || err)));

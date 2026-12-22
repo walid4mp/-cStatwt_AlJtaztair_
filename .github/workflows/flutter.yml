@@ -102,10 +102,32 @@ jobs:
       - name: Run Flutter tests
         run: flutter test
 
+      # The live Render service. Override with a repository *variable* API_URL
+      # (Settings > Secrets and variables > Actions > Variables) so the value
+      # stays visible in logs; secrets are masked and hid a stale address.
       - name: Resolve API URL
-        run: echo "API_URL=${API_URL:-https://cstatwt-aljtaztair.onrender.com}" >> "$GITHUB_ENV"
+        run: |
+          url="${API_URL:-https://cstatwt-aljtaztair-1hke.onrender.com}"
+          echo "API_URL=${url%/}" >> "$GITHUB_ENV"
+          echo "App will call: ${url%/}"
         env:
-          API_URL: ${{ secrets.API_URL }}
+          API_URL: ${{ vars.API_URL }}
+
+      # Fail early if the APK would point at a server that does not answer.
+      # Free Render instances sleep, so allow a few minutes to wake up.
+      - name: Check the API the APK will use
+        run: |
+          for i in $(seq 1 12); do
+            code=$(curl -s -o health.json -w '%{http_code}' --max-time 60 "$API_URL/health" || true)
+            echo "attempt $i: HTTP $code $(cat health.json 2>/dev/null)"
+            if [ "$code" = "200" ] && grep -q '"database":"ok"' health.json; then break; fi
+            [ "$i" = "12" ] && { echo "API not healthy at $API_URL"; exit 1; }
+            sleep 15
+          done
+          # The auth route must answer with JSON (wrong password -> 401 INVALID_CREDENTIALS).
+          body=$(curl -s --max-time 60 -H 'Content-Type: application/json' -d '{"email":"ci-check@invalid.local","password":"not-a-real-password"}' "$API_URL/auth/login")
+          echo "login probe: $body"
+          echo "$body" | grep -q '"INVALID_CREDENTIALS"'
 
       - name: Build release APK
         run: |

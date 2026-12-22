@@ -89,14 +89,38 @@ class Api {
       r = await call().timeout(timeout);
     } on TimeoutException {
       throw const ApiException(0, 'TIMEOUT', 'Request timed out');
-    } on SocketException {
-      throw const ApiException(0, 'NETWORK', 'No connection');
-    } on http.ClientException {
-      throw const ApiException(0, 'NETWORK', 'No connection');
     } on HandshakeException {
-      throw const ApiException(0, 'NETWORK', 'Secure connection failed');
+      throw const ApiException(0, 'TLS_FAILED', 'Secure connection failed');
+    } on TlsException {
+      throw const ApiException(0, 'TLS_FAILED', 'Secure connection failed');
+    } on SocketException catch (e) {
+      throw ApiException(0, await _networkCode(), e.message);
+    } on http.ClientException catch (e) {
+      throw ApiException(0, await _networkCode(), e.message);
     }
     return _decode(r);
+  }
+
+  /// Tells "this phone is offline" apart from "the phone is online but the
+  /// server cannot be reached" by resolving a well-known public host.
+  Future<String> _networkCode() async {
+    try {
+      final r = await InternetAddress.lookup('www.google.com').timeout(const Duration(seconds: 4));
+      return r.isNotEmpty ? 'SERVER_UNREACHABLE' : 'NO_INTERNET';
+    } catch (_) {
+      return 'NO_INTERNET';
+    }
+  }
+
+  /// Free Render instances sleep when idle and need up to about a minute to
+  /// start. Pinging /health early hides most of that wait from the user.
+  Future<bool> wakeUp({Duration timeout = const Duration(seconds: 90)}) async {
+    try {
+      final r = await http.get(_uri('/health'), headers: const {'Accept': 'application/json'}).timeout(timeout);
+      return r.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<dynamic> _decode(http.Response r) async {
@@ -110,7 +134,14 @@ class Api {
     }
     if (r.statusCode >= 400) {
       final map = data is Map ? data : const {};
-      final code = (map['code'] ?? 'HTTP_${r.statusCode}').toString();
+      var fallback = 'HTTP_${r.statusCode}';
+      // A non-JSON answer comes from Render's edge, not from our API: no
+      // service at this address (404) or the instance is down/starting (5xx).
+      if (data is! Map) {
+        if (r.statusCode == 404) fallback = 'SERVER_NOT_FOUND';
+        if (r.statusCode == 502 || r.statusCode == 503 || r.statusCode == 504) fallback = 'SERVER_UNAVAILABLE';
+      }
+      final code = (map['code'] ?? fallback).toString();
       final msg = (map['error'] ?? 'Error ${r.statusCode}').toString();
       if (token != null && (r.statusCode == 401 || code == 'BANNED')) {
         await clearToken();
@@ -123,8 +154,8 @@ class Api {
 
   Future<dynamic> get(String path) => _handle(() => http.get(_uri(path), headers: _headers()));
 
-  Future<dynamic> post(String path, [Map<String, dynamic>? body]) =>
-      _handle(() => http.post(_uri(path), headers: _headers(json: true), body: jsonEncode(body ?? {})));
+  Future<dynamic> post(String path, [Map<String, dynamic>? body, Duration timeout = const Duration(seconds: 45)]) =>
+      _handle(() => http.post(_uri(path), headers: _headers(json: true), body: jsonEncode(body ?? {})), timeout: timeout);
 
   Future<dynamic> put(String path, [Map<String, dynamic>? body]) =>
       _handle(() => http.put(_uri(path), headers: _headers(json: true), body: jsonEncode(body ?? {})));

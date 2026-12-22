@@ -51,10 +51,14 @@ router.post("/auth/register", registerLimiter, asyncHandler(async (req, res) => 
   if (password.length < 6 || password.length > 128) throw httpError(400, "WEAK_PASSWORD", "Password must be at least 6 characters");
 
   const exists = await prisma.user.findFirst({
-    where: { OR: [{ email }, { username: { equals: username, mode: "insensitive" } }] },
-    select: { id: true }
+    where: { OR: [{ email: { equals: email, mode: "insensitive" } }, { username: { equals: username, mode: "insensitive" } }] },
+    select: { email: true }
   });
-  if (exists) throw httpError(409, "ALREADY_EXISTS", "Username or email already exists");
+  // Say which field clashes so the app can show a precise message.
+  if (exists) {
+    if (String(exists.email || "").toLowerCase() === email) throw httpError(409, "EMAIL_TAKEN", "An account with this email already exists");
+    throw httpError(409, "USERNAME_TAKEN", "This username is already taken");
+  }
 
   const passwordHash = await bcrypt.hash(password, 12);
   let user;
