@@ -20,7 +20,27 @@ android {
         versionCode = 29
         versionName = "2.2.0"
     }
-    buildTypes { release { signingConfig = signingConfigs.debug } }
+    // A stable release key is required so a new APK can be installed over the
+    // previous one. CI provides it from repository secrets (see
+    // .github/workflows/flutter.yml); without them the build falls back to the
+    // debug key, which differs on every CI machine.
+    signingConfigs {
+        release {
+            def ks = System.getenv("SAWT_KEYSTORE_FILE")
+            if (ks && file(ks).exists()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("SAWT_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SAWT_KEY_ALIAS")
+                keyPassword = System.getenv("SAWT_KEY_PASSWORD") ?: System.getenv("SAWT_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            def ks = System.getenv("SAWT_KEYSTORE_FILE")
+            signingConfig = (ks && file(ks).exists()) ? signingConfigs.release : signingConfigs.debug
+        }
+    }
 }
 kotlin {
     compilerOptions {

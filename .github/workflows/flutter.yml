@@ -129,6 +129,28 @@ jobs:
           echo "login probe: $body"
           echo "$body" | grep -q '"INVALID_CREDENTIALS"'
 
+      # Stable signing: add the secrets SAWT_KEYSTORE_BASE64, SAWT_KEYSTORE_PASSWORD
+      # and SAWT_KEY_ALIAS (Settings > Secrets and variables > Actions). Without
+      # them every build gets a different debug key and Android refuses to
+      # install the new APK over the old one.
+      - name: Prepare release signing key
+        env:
+          KS_B64: ${{ secrets.SAWT_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.SAWT_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.SAWT_KEY_ALIAS }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KS_ALIAS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/sawt-release.jks"
+            {
+              echo "SAWT_KEYSTORE_FILE=$RUNNER_TEMP/sawt-release.jks"
+              echo "SAWT_KEYSTORE_PASSWORD=$KS_PASS"
+              echo "SAWT_KEY_ALIAS=$KS_ALIAS"
+            } >> "$GITHUB_ENV"
+            keytool -list -v -keystore "$RUNNER_TEMP/sawt-release.jks" -storepass "$KS_PASS" -alias "$KS_ALIAS" | grep -E "SHA256:" | sed 's/^/Signing certificate /'
+          else
+            echo "::warning::No release key secrets: this APK is signed with a one-off debug key and cannot be installed over a previous build (uninstall the old app first)."
+          fi
+
       - name: Build release APK
         run: |
           for i in 1 2 3; do
